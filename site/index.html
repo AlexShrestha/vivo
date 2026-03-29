@@ -250,6 +250,23 @@
       padding: 20px 0;
     }
 
+    .error-msg {
+      display: none;
+      color: #ff6b6b;
+      font-weight: 600;
+      font-size: 0.9rem;
+      padding: 12px 0;
+    }
+
+    .btn-primary:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    .btn-primary.loading {
+      opacity: 0.8;
+    }
+
     /* Features hint */
     .features {
       display: flex;
@@ -363,7 +380,7 @@
 
     <div class="brand">
       <h1>VIVO</h1>
-      <p class="tagline">Your most important 60 seconds</p>
+      <p class="tagline">The briefing that gets you.</p>
     </div>
   </section>
 
@@ -371,13 +388,14 @@
   <section class="signup-section">
     <div class="signup-card">
       <h2>Get early access</h2>
-      <p>A daily briefing that knows you. AI-curated. Voice-cloned. 60 seconds, every morning.</p>
+      <p>Every morning. 60 seconds. Everything you need to know. Personalized. Spoken. Only for you.</p>
       <form id="signupForm">
         <div class="input-group">
           <input type="email" id="emailInput" placeholder="your@email.com" required autocomplete="email">
-          <button type="submit" class="btn-primary">Join</button>
+          <button type="submit" class="btn-primary" id="submitBtn">Join</button>
         </div>
         <div class="signup-note">No spam. Just early access.</div>
+        <div class="error-msg" id="errorMsg"></div>
       </form>
       <div class="success-msg" id="successMsg">You're in. We'll be in touch.</div>
 
@@ -425,16 +443,36 @@
     document.getElementById('signupForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       const email = document.getElementById('emailInput').value;
+      const submitBtn = document.getElementById('submitBtn');
+      const errorMsg = document.getElementById('errorMsg');
 
-      // Store signup (replace with your backend endpoint)
+      errorMsg.style.display = 'none';
+      submitBtn.disabled = true;
+      submitBtn.classList.add('loading');
+      submitBtn.textContent = 'Joining...';
+
       try {
-        // For now, log to console. Replace with actual API call.
-        console.log('Signup:', email);
+        const response = await fetch('/api/signup', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email })
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) {
+          throw new Error(data.error || 'Signup failed');
+        }
 
         document.getElementById('signupForm').style.display = 'none';
         document.getElementById('successMsg').style.display = 'block';
       } catch (err) {
         console.error('Signup error:', err);
+        errorMsg.textContent = err.message || 'Something went wrong. Try again.';
+        errorMsg.style.display = 'block';
+        submitBtn.disabled = false;
+        submitBtn.classList.remove('loading');
+        submitBtn.textContent = 'Join';
       }
     });
 
