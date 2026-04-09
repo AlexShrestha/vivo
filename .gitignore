@@ -1,0 +1,28 @@
+# Vercel
+.vercel
+
+# Environment — never commit real keys
+.env
+.env.local
+.env.*.local
+
+# Pipeline data outputs (large/sensitive)
+pipeline/data/
+pipeline/output/
+*.mp4
+*.wav
+*.png
+*.jpg
+!site/demo.mp4
+
+# Assets (stored separately, not in git)
+vivo-face.jpg
+vivo-face-reference.mp4
+voice.wav
+
+# Node
+node_modules/
+npm-debug.log*
+
+# OS
+.DS_Store

@@ -1,0 +1,51 @@
+{
+  "name": "@jarvis/content-sources",
+  "version": "1.0.0",
+  "description": "Content source adapters for RSS, Hacker News, and NewsAPI",
+  "type": "module",
+  "main": "index.js",
+  "scripts": {
+    "test": "node test.js",
+    "example": "node example.js",
+    "integration": "node integration-example.js",
+    "check": "npm run test && npm run example"
+  },
+  "keywords": [
+    "rss",
+    "hackernews",
+    "newsapi",
+    "content",
+    "aggregator",
+    "jarvis"
+  ],
+  "author": "Jarvis OS",
+  "license": "MIT",
+  "dependencies": {
+    "axios": "^1.7.7",
+    "rss-parser": "^3.13.0"
+  },
+  "peerDependencies": {
+    "node": ">=18.0.0"
+  },
+  "exports": {
+    ".": {
+      "import": "./index.js"
+    },
+    "./rss": {
+      "import": "./rss.js"
+    },
+    "./hackernews": {
+      "import": "./hackernews.js"
+    },
+    "./newsapi": {
+      "import": "./newsapi.js"
+    }
+  },
+  "files": [
+    "index.js",
+    "rss.js",
+    "hackernews.js",
+    "newsapi.js",
+    "README.md"
+  ]
+}

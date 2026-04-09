@@ -1,0 +1,23 @@
+{
+  "name": "vivo",
+  "version": "1.0.0",
+  "description": "AI daily video briefing pipeline — voice-cloned talking head with Marble-scored story selection",
+  "type": "module",
+  "scripts": {
+    "briefing": "node pipeline/run-briefing-pipeline.mjs",
+    "briefing:fast": "node pipeline/run-vivo-fast.mjs",
+    "briefing:e2e": "node pipeline/run-vivo-e2e.mjs",
+    "gpu:mock": "node pipeline/mock-gpu-node-server.cjs",
+    "health": "node pipeline/monitor-vivo-health.mjs"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.37.0",
+    "dotenv": "^16.0.0",
+    "node-fetch": "^3.3.2",
+    "form-data": "^4.0.0",
+    "sqlite3": "^5.1.7"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

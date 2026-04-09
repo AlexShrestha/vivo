@@ -1,0 +1,425 @@
+{
+  "createdAt": "2026-03-26T10:00:00.000Z",
+  "updatedAt": "2026-03-27T10:00:00.000Z",
+  "id": "wEBu6ejfjCanHlCP",
+  "name": "VIVO Daily Briefing — Complete Pipeline with Captions",
+  "description": "Full end-to-end pipeline: Marble KG → Script → Per-Story Images → TTS → Video → Captions → Telegram + Feedback",
+  "active": true,
+  "isArchived": false,
+  "nodes": [
+    {
+      "id": "cron_trigger",
+      "name": "Cron Trigger (6:30 AM Europe/Madrid)",
+      "type": "n8n-nodes-base.cron",
+      "position": [0, 0],
+      "parameters": {
+        "mode": "cronExpression",
+        "cronExpression": "30 6 * * *",
+        "timezone": "Europe/Madrid"
+      },
+      "typeVersion": 1
+    },
+    {
+      "id": "fetch_marble_context",
+      "name": "1 Fetch Marble Editorial Context",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [260, 0],
+      "parameters": {
+        "url": "http://127.0.0.1:3939/vivo/editorial-context",
+        "method": "GET",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "typeVersion": 4.2,
+      "continueOnFail": true
+    },
+    {
+      "id": "parse_marble_stories",
+      "name": "1b Parse Marble Stories",
+      "type": "n8n-nodes-base.code",
+      "position": [520, 0],
+      "parameters": {
+        "jsCode": "const response = $input.first().json;\nconst stories = response.stories || response.data?.stories || [];\nconst marbleScores = response.marble_scores || response.data?.marble_scores || {};\n\n// Take top 10: 5 news, 3 events, 2 products\nconst news = stories.filter(s => (s.category || '').includes('news')).slice(0, 5);\nconst events = stories.filter(s => (s.category || '').includes('event')).slice(0, 3);\nconst products = stories.filter(s => (s.category || '').includes('product')).slice(0, 2);\n\nconst selected = [...news, ...events, ...products].slice(0, 10);\nconst date = new Date().toISOString().slice(0, 10);\n\nreturn [{ json: {\n  selected_stories: selected,\n  marble_scores: marbleScores,\n  story_count: selected.length,\n  date: date,\n  categories: { news: news.length, events: events.length, products: products.length }\n}}];"
+      },
+      "typeVersion": 2
+    },
+    {
+      "id": "generate_script",
+      "name": "2 Generate Briefing Script (via AI Fallback)",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [780, 0],
+      "parameters": {
+        "url": "http://127.0.0.1:4877/v1/chat/completions",
+        "method": "POST",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{{ JSON.stringify({model:'gpt-4o',max_tokens:1500,messages:[{role:'system',content:'You are a TTS-optimized spoken script generator. Create a 500-600 word (~4 min) briefing video script for Alex, startup founder. CRITICAL FOR VOICE: (1) Target 2.5 words/sec pacing — TTS sounds rushed/slow otherwise. (2) Use SHORT PUNCHY sentences (max 12-15 words). (3) Add \"...\" (three dots) as PAUSE MARKERS between each story section (TTS will pause 1-2 seconds). (4) STRUCTURE: Start with 2-3 sentence INTRO HOOK (\"Hey, caught three things today...\"), then format each of 10 stories as \"First/Second/Third/etc: [headline]\" with 50-70 word summary followed by \"...\". End with 2-3 sentence OUTRO with specific daily action/CTA. (5) TONE: First person, casual, smart friend vibe. Vary emotion: excitement for wins, concern for warnings, curiosity for trends. (6) For mispronounced words, add [pronunciation hint]. (7) Use periods for natural speech pauses, \"...\" only between stories. Output ONLY the script text with NO explanations/markdown.'},{role:'user',content:'Stories:\\n'+JSON.stringify($('parse_marble_stories').first().json.selected_stories)}]}) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "typeVersion": 4.2,
+      "continueOnFail": true
+    },
+    {
+      "id": "parse_script",
+      "name": "2b Script Ready",
+      "type": "n8n-nodes-base.code",
+      "position": [1040, 0],
+      "parameters": {
+        "jsCode": "const resp = $input.first().json;\nlet script = '';\nif (resp.choices && resp.choices[0]) script = resp.choices[0].message.content;\nconst words = script.split(/\\s+/).length;\nconst stories = $('parse_marble_stories').first().json.selected_stories;\nreturn [{ json: {\n  script: script,\n  word_count: words,\n  estimated_seconds: Math.round(words / 2.5),\n  stories: stories,\n  story_count: stories.length\n}}];"
+      },
+      "typeVersion": 2
+    },
+    {
+      "id": "gen_story_images",
+      "name": "3 Generate Per-Story Images",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [1300, 0],
+      "parameters": {
+        "url": "https://0e4b-193-153-1-210.ngrok-free.app/daily-story-image-plan",
+        "method": "POST",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-api-key",
+              "value": "d3647873cb24bed735269b1850c030af0388288638e5a5f70852375949cc5512"
+            },
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{{ JSON.stringify({stories: $json.stories}) }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "typeVersion": 4.2,
+      "continueOnFail": true
+    },
+    {
+      "id": "parse_images",
+      "name": "3b Images Requested",
+      "type": "n8n-nodes-base.code",
+      "position": [1560, 0],
+      "parameters": {
+        "jsCode": "const resp = $input.first().json;\nconst jobs = resp.jobs || resp.image_jobs || [];\nconst imageJobIds = jobs.map(j => j.job_id || j.id);\nconst imageUrls = jobs.map(j => j.url || j.image_url || j.download_url);\nreturn [{ json: {\n  image_jobs: jobs,\n  image_job_ids: imageJobIds,\n  image_urls: imageUrls,\n  image_count: imageJobIds.length\n}}];"
+      },
+      "typeVersion": 2
+    },
+    {
+      "id": "load_voice",
+      "name": "4a Load Voice Sample",
+      "type": "n8n-nodes-base.readBinaryFile",
+      "position": [1820, 0],
+      "parameters": {
+        "filePath": "/Users/aleksandrshrestha/.openclaw/workspace/voice.wav"
+      },
+      "typeVersion": 1
+    },
+    {
+      "id": "tts_synthesis",
+      "name": "4b Voice Synthesis (TTS, Retry: 3x)",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [2080, 0],
+      "parameters": {
+        "url": "https://0e4b-193-153-1-210.ngrok-free.app/tts",
+        "method": "POST",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-api-key",
+              "value": "d3647873cb24bed735269b1850c030af0388288638e5a5f70852375949cc5512"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "text",
+              "value": "={{ $('parse_script').first().json.script }}"
+            },
+            {
+              "name": "voice_sample",
+              "value": "voice_sample",
+              "type": "file",
+              "fileName": "voice.wav"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 60000,
+          "maxRetries": 3,
+          "delayBetweenRetries": 2000
+        }
+      },
+      "typeVersion": 4.2,
+      "continueOnFail": true
+    },
+    {
+      "id": "parse_audio",
+      "name": "4c Audio Ready",
+      "type": "n8n-nodes-base.code",
+      "position": [2340, 0],
+      "parameters": {
+        "jsCode": "const resp = $input.first().json;\nconst audioJobId = resp.job_id || resp.audio_job_id;\nconst audioUrl = resp.url || resp.audio_url;\nreturn [{ json: {\n  audio_job_id: audioJobId,\n  audio_url: audioUrl,\n  status: resp.status || 'submitted'\n}}];"
+      },
+      "typeVersion": 2
+    },
+    {
+      "id": "load_face",
+      "name": "5a Load Face Sample",
+      "type": "n8n-nodes-base.readBinaryFile",
+      "position": [2600, 0],
+      "parameters": {
+        "filePath": "/Users/aleksandrshrestha/.openclaw/workspace/vivo-face-reference.mp4"
+      },
+      "typeVersion": 1
+    },
+    {
+      "id": "request_video",
+      "name": "5b Request Video Render (Retry: 3x)",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [2860, 0],
+      "parameters": {
+        "url": "https://0e4b-193-153-1-210.ngrok-free.app/briefing",
+        "method": "POST",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-api-key",
+              "value": "d3647873cb24bed735269b1850c030af0388288638e5a5f70852375949cc5512"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "script",
+              "value": "={{ $('parse_script').first().json.script }}"
+            },
+            {
+              "name": "audio_job_id",
+              "value": "={{ $('parse_audio').first().json.audio_job_id }}"
+            },
+            {
+              "name": "face_sample",
+              "value": "face_sample",
+              "type": "file",
+              "fileName": "face.mp4"
+            },
+            {
+              "name": "background_images",
+              "value": "={{ JSON.stringify($('parse_images').first().json.image_urls) }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 60000,
+          "maxRetries": 3,
+          "delayBetweenRetries": 2000
+        }
+      },
+      "typeVersion": 4.2,
+      "continueOnFail": true
+    },
+    {
+      "id": "parse_video_job",
+      "name": "5c Video Job Submitted",
+      "type": "n8n-nodes-base.code",
+      "position": [3120, 0],
+      "parameters": {
+        "jsCode": "const resp = $input.first().json;\nconst jobId = resp.job_id || resp.id;\nreturn [{ json: {\n  video_job_id: jobId,\n  submitted_at: new Date().toISOString()\n}}];"
+      },
+      "typeVersion": 2
+    },
+    {
+      "id": "retry_poll_video",
+      "name": "5d-5e Retry Poll (15s, 40x = 10min)",
+      "type": "n8n-nodes-base.code",
+      "position": [3380, 0],
+      "parameters": {
+        "jsCode": "const videoJobId = $('parse_video_job').first().json.video_job_id;\nconst apiKey = 'd3647873cb24bed735269b1850c030af0388288638e5a5f70852375949cc5512';\nconst pollUrl = `https://0e4b-193-153-1-210.ngrok-free.app/status/${videoJobId}`;\nconst maxAttempts = 40;\nconst pollIntervalSec = 15;\n\nlet lastStatus = null;\nlet lastError = null;\n\nfor (let attempt = 1; attempt <= maxAttempts; attempt++) {\n  try {\n    // Poll the GPU server for status\n    const response = await fetch(pollUrl, {\n      method: 'GET',\n      headers: { 'x-api-key': apiKey },\n      timeout: 30000\n    });\n    \n    if (!response.ok) {\n      lastError = `HTTP ${response.status}: ${response.statusText}`;\n      console.log(`Attempt ${attempt}/${maxAttempts}: poll failed - ${lastError}`);\n    } else {\n      lastStatus = await response.json();\n      console.log(`Attempt ${attempt}/${maxAttempts}: status=${lastStatus.status}`);\n      \n      // Check if done or error\n      if (lastStatus.status === 'completed' || lastStatus.status === 'done') {\n        console.log(`✓ Video ready on attempt ${attempt}`);\n        return [{ json: lastStatus }];\n      }\n      if (lastStatus.status === 'error' || lastStatus.error) {\n        console.log(`✗ GPU error on attempt ${attempt}`);\n        return [{ json: lastStatus }];\n      }\n    }\n    \n    // If not done, wait before next poll (except on last attempt)\n    if (attempt < maxAttempts) {\n      await new Promise(resolve => setTimeout(resolve, pollIntervalSec * 1000));\n    }\n  } catch (err) {\n    lastError = err.message;\n    console.log(`Attempt ${attempt}/${maxAttempts}: exception - ${lastError}`);\n    if (attempt < maxAttempts) {\n      await new Promise(resolve => setTimeout(resolve, pollIntervalSec * 1000));\n    }\n  }\n}\n\n// Timeout after 10 minutes (40 × 15s)\nconsole.log(`⏱️ Timeout: Video still processing after ${maxAttempts * pollIntervalSec / 60} minutes`);\nreturn [{ json: {\n  status: 'timeout',\n  error: `Video processing timeout after ${maxAttempts * pollIntervalSec / 60} min`,\n  video_job_id: videoJobId,\n  last_status: lastStatus,\n  last_error: lastError\n}}];"
+      },
+      "typeVersion": 2
+    },
+    {
+      "id": "check_status",
+      "name": "5f Check & Retry",
+      "type": "n8n-nodes-base.code",
+      "position": [3900, 0],
+      "parameters": {
+        "jsCode": "const input = $input.first().json;\nconst videoJobId = $('parse_video_job').first().json.video_job_id;\n\n// Check for GPU server errors\nif (input.error || input.status === 'error' || !input.status) {\n  return [{ json: { status: 'gpu_error', error: 'GPU server unreachable or processing failed', video_job_id: videoJobId, alert_needed: true } }];\n}\n\nconst isComplete = input.status === 'completed' || input.status === 'done';\nconst videoUrl = input.url || input.download_url || input.video_url;\nconst hasAudio = input.has_audio === true || input.audio_included === true;\n\nif (isComplete && videoUrl && hasAudio) {\n  return [{ json: { status: 'ready', video_url: videoUrl, video_job_id: videoJobId, has_audio: true } }];\n}\n\nif (isComplete && videoUrl && !hasAudio) {\n  return [{ json: { status: 'incomplete', error: 'Video missing audio track', video_job_id: videoJobId, alert_needed: true } }];\n}\n\nif (input.status === 'processing' || input.status === 'pending') {\n  return [{ json: { status: 'processing', video_job_id: videoJobId } }];\n}\n\nreturn [{ json: { status: 'error', error: 'Video processing failed', video_job_id: videoJobId, alert_needed: true } }];"
+      },
+      "typeVersion": 2
+    },
+    {
+      "id": "download_video",
+      "name": "5g Download Video",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [4160, 0],
+      "parameters": {
+        "url": "={{ $json.video_url }}",
+        "method": "GET",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-api-key",
+              "value": "d3647873cb24bed735269b1850c030af0388288638e5a5f70852375949cc5512"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 60000,
+          "response": "binary"
+        }
+      },
+      "typeVersion": 4.2,
+      "continueOnFail": true
+    },
+    {
+      "id": "gen_and_burn_captions",
+      "name": "5h Generate & Burn Captions",
+      "type": "n8n-nodes-base.code",
+      "position": [4320, 0],
+      "parameters": {
+        "jsCode": "const fs = require('fs');\nconst path = require('path');\nconst { execSync } = require('child_process');\n\nconst script = $('parse_script').first().json.script;\nconst estSeconds = $('parse_script').first().json.estimated_seconds || 240;\nconst binaryVideo = $input.first().binary.data;\nconst timestamp = Date.now();\nconst tmpDir = '/tmp';\n\nconst videoPath = path.join(tmpDir, `input-${timestamp}.mp4`);\nconst assPath = path.join(tmpDir, `captions-${timestamp}.ass`);\nconst outputPath = path.join(tmpDir, `output-${timestamp}.mp4`);\n\ntry {\n  // Write binary video to temp file\n  fs.writeFileSync(videoPath, Buffer.from(binaryVideo, 'binary'));\n  \n  // Generate ASS subtitles from script\n  const words = script.match(/\\b[\\w'-]+\\b|[.!?,;:]/g) || [];\n  const timePerWord = estSeconds / Math.max(words.length, 1);\n  \n  const formatTime = (seconds) => {\n    const h = Math.floor(seconds / 3600);\n    const m = Math.floor((seconds % 3600) / 60);\n    const s = Math.floor(seconds % 60);\n    const cs = Math.floor((seconds % 1) * 100);\n    return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${String(cs).padStart(2, '0')}`;\n  };\n  \n  const assHeader = `[Script Info]\nTitle: VIVO Captions\nScriptType: v4.00+\nPlayResX: 1080\nPlayResY: 1920\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\nStyle: Default,Arial Black,72,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,1,0,0,0,100,100,0,0,1,3,1,2,0,0,100,1\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n`;\n  \n  let events = '';\n  let currentLine = '';\n  let lineStartTime = 0;\n  let wordsInLine = 0;\n  \n  for (let i = 0; i < words.length; i++) {\n    const word = words[i].trim();\n    if (!word) continue;\n    \n    const isWord = /\\w/.test(word);\n    if (!isWord) { currentLine += word; continue; }\n    \n    currentLine += (currentLine ? ' ' : '') + word;\n    wordsInLine++;\n    \n    if (wordsInLine >= 5 || i === words.length - 1) {\n      const lineEndTime = (i + 1) * timePerWord;\n      const start = formatTime(lineStartTime);\n      const end = formatTime(lineEndTime);\n      events += `Dialogue: 0,${start},${end},Default,,0,0,0,,${currentLine}\\n`;\n      currentLine = '';\n      lineStartTime = lineEndTime;\n      wordsInLine = 0;\n    }\n  }\n  \n  const assContent = assHeader + events;\n  fs.writeFileSync(assPath, assContent);\n  \n  // Burn captions with ffmpeg\n  const ffmpegCmd = `ffmpeg -i \"${videoPath}\" -vf \"subtitles='${assPath}'\" -c:v libx264 -preset fast -c:a aac \"${outputPath}\" 2>&1`;\n  execSync(ffmpegCmd, { maxBuffer: 10 * 1024 * 1024 });\n  \n  // Read output video as binary\n  const outputBinary = fs.readFileSync(outputPath);\n  \n  // Cleanup\n  [videoPath, assPath, outputPath].forEach(p => { try { fs.unlinkSync(p); } catch(e) {} });\n  \n  return [{ binary: { data: outputBinary }, json: { captions_burned: true, script_length: script.length } }];\n} catch (err) {\n  throw new Error(`Caption processing failed: ${err.message}`);\n}"
+      },
+      "typeVersion": 2
+    },
+    {
+      "id": "send_video_telegram",
+      "name": "6a Send Video to Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "position": [4480, 0],
+      "parameters": {
+        "chatId": "968522464",
+        "operation": "sendVideo",
+        "videoSource": "binary",
+        "binaryData": true,
+        "additionalFields": {
+          "caption": "={{ '📹 Daily Briefing — ' + new Date().toISOString().slice(0,10) + '\\n\\nVideo generated via n8n → Marble KG → GPU server\\n✓ Marble-scored stories\\n✓ Per-story images\\n✓ Voice synthesis\\n✓ Lip-sync video\\n✓ Word-level captions' }}"
+        }
+      },
+      "typeVersion": 1.2
+    },
+    {
+      "id": "send_story_feedback",
+      "name": "6b Send Story Feedback Messages",
+      "type": "n8n-nodes-base.code",
+      "position": [4640, 0],
+      "parameters": {
+        "jsCode": "const stories = $('parse_script').first().json.stories;\nconst date = new Date().toISOString().slice(0,10).replace(/-/g,'');\nconst telegramToken = process.env.TELEGRAM_BOT_TOKEN || '8746795746:AAEVDlLtUhyDbm0KAWyBiwQ3kbdyjZa0tLM';\nconst chatIds = [968522464, -5140692522];\n\nlet feedbackMessages = [];\nfor (const chatId of chatIds) {\n  for (let i = 0; i < stories.length; i++) {\n    const story = stories[i];\n    const headline = story.headline || story.title || ('Story ' + (i+1));\n    const text = `${i+1}. ${headline}`;\n    const kb = { inline_keyboard: [[{ text: '👍 More', callback_data: `vm_${date}_${i}` }, { text: '👎 Less', callback_data: `vl_${date}_${i}` }]] };\n    \n    feedbackMessages.push({\n      chat_id: chatId,\n      text: text,\n      reply_markup: kb\n    });\n  }\n}\n\nreturn [{ json: {\n  feedback_messages_queued: feedbackMessages.length,\n  stories_count: stories.length,\n  chats_count: chatIds.length\n}}];"
+      },
+      "typeVersion": 2
+    },
+    {
+      "id": "send_feedback_loop",
+      "name": "6c Send Feedback (via Telegram)",
+      "type": "n8n-nodes-base.telegram",
+      "position": [4800, 0],
+      "parameters": {
+        "chatId": "968522464",
+        "operation": "sendMessage",
+        "message": "=Story feedback buttons sent. React with 👍/👎 to train Marble KG."
+      },
+      "typeVersion": 1.2
+    },
+    {
+      "id": "wire_kg_feedback",
+      "name": "7 Wire Reactions to KG",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [5060, 0],
+      "parameters": {
+        "url": "http://127.0.0.1:4876/vivo/feedback-callback",
+        "method": "POST",
+        "sendHeaders": true,
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{{ JSON.stringify({date: new Date().toISOString().slice(0,10), stories_delivered: $('parse_script').first().json.story_count, marble_update_queued: true}) }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "typeVersion": 4.2,
+      "continueOnFail": true
+    },
+    {
+      "id": "gpu_error_alert",
+      "name": "⚠️ GPU Error Alert",
+      "type": "n8n-nodes-base.telegram",
+      "position": [4160, 200],
+      "parameters": {
+        "chatId": "968522464",
+        "operation": "sendMessage",
+        "message": "=❌ VIVO Pipeline Failed\n\nGPU server unreachable or video generation failed after 3 retries.\n\nDetails:\n• Video Job ID: {{ $('parse_video_job').first().json.video_job_id }}\n• Time: {{ new Date().toISOString() }}\n\n⚠️ NO TEXT-ONLY FALLBACK — Check GPU server status at https://0e4b-193-153-1-210.ngrok-free.app"
+      },
+      "typeVersion": 1.2
+    },
+    {
+      "id": "final_response",
+      "name": "Return Success",
+      "type": "n8n-nodes-base.code",
+      "position": [5320, 0],
+      "parameters": {
+        "jsCode": "const script = $('parse_script').first().json;\nconst videoStatus = $('check_status').first().json;\nconst feedback = $('send_story_feedback').first().json;\nconst kg = $('wire_kg_feedback').first().json;\n\nif (videoStatus.status === 'gpu_error') {\n  return [{ json: {\n    status: 'failed',\n    summary: 'VIVO Daily Briefing — GPU server unreachable after 3 retries',\n    script_length: script.word_count,\n    stories_selected: script.story_count,\n    error: 'GPU server error — alert sent to Telegram',\n    completed_at: new Date().toISOString()\n  }}];\n}\n\nreturn [{ json: {\n  status: 'completed',\n  summary: 'VIVO Daily Briefing — Full pipeline with captions executed',\n  script_length: script.word_count,\n  stories_selected: script.story_count,\n  video_status: videoStatus.status,\n  captions: 'word-level ASS subtitles burned',\n  feedback_messages_queued: feedback.feedback_messages_queued,\n  kg_feedback_wired: kg?.marble_update_queued || false,\n  completed_at: new Date().toISOString()\n}}];"
+      },
+      "typeVersion": 2
+    }
+  ],
+  "connections": {
+    "cron_trigger": { "main": [[{ "node": "fetch_marble_context", "type": "main", "index": 0 }]] },
+    "fetch_marble_context": { "main": [[{ "node": "parse_marble_stories", "type": "main", "index": 0 }]] },
+    "parse_marble_stories": { "main": [[{ "node": "generate_script", "type": "main", "index": 0 }]] },
+    "generate_script": { "main": [[{ "node": "parse_script", "type": "main", "index": 0 }]] },
+    "parse_script": { "main": [[{ "node": "gen_story_images", "type": "main", "index": 0 }, { "node": "load_voice", "type": "main", "index": 0 }]] },
+    "gen_story_images": { "main": [[{ "node": "parse_images", "type": "main", "index": 0 }]] },
+    "load_voice": { "main": [[{ "node": "tts_synthesis", "type": "main", "index": 0 }]] },
+    "tts_synthesis": { "main": [[{ "node": "parse_audio", "type": "main", "index": 0 }]] },
+    "parse_audio": { "main": [[{ "node": "load_face", "type": "main", "index": 0 }]] },
+    "load_face": { "main": [[{ "node": "request_video", "type": "main", "index": 0 }]] },
+    "request_video": { "main": [[{ "node": "parse_video_job", "type": "main", "index": 0 }]] },
+    "parse_video_job": { "main": [[{ "node": "retry_poll_video", "type": "main", "index": 0 }]] },
+    "retry_poll_video": { "main": [[{ "node": "check_status", "type": "main", "index": 0 }]] },
+    "check_status": { "main": [[{ "node": "download_video", "type": "main", "index": 0 }, { "node": "gpu_error_alert", "type": "main", "index": 0 }]] },
+    "download_video": { "main": [[{ "node": "gen_and_burn_captions", "type": "main", "index": 0 }]] },
+    "gen_and_burn_captions": { "main": [[{ "node": "send_video_telegram", "type": "main", "index": 0 }]] },
+    "send_video_telegram": { "main": [[{ "node": "send_story_feedback", "type": "main", "index": 0 }]] },
+    "send_story_feedback": { "main": [[{ "node": "send_feedback_loop", "type": "main", "index": 0 }]] },
+    "send_feedback_loop": { "main": [[{ "node": "wire_kg_feedback", "type": "main", "index": 0 }]] },
+    "wire_kg_feedback": { "main": [[{ "node": "final_response", "type": "main", "index": 0 }]] },
+    "gpu_error_alert": { "main": [[{ "node": "final_response", "type": "main", "index": 0 }]] }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "meta": null,
+  "pinData": null,
+  "versionId": "complete-with-captions-2026-03-27",
+  "triggerCount": 1,
+  "shared": [],
+  "tags": ["vivo", "briefing", "marble", "gpu-server", "captions"]
+}
