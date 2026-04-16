@@ -106,13 +106,15 @@ export async function loadLastfmParquet(parquetPath, { userCap = Infinity } = {}
         columnOrder = Object.keys(rows[0]);
       }
       for (const row of rows) {
+        // eifuentes parquet columns: user_id, timestamp, artist_id,
+        // artist_name, track_id, track_name. Timestamps are ISO strings.
         const obj = Array.isArray(row)
           ? {
               user_id: row[0],
               timestamp: row[1],
-              artist_mbid: row[2],
+              artist_id: row[2],
               artist_name: row[3],
-              track_mbid: row[4],
+              track_id: row[4],
               track_name: row[5],
             }
           : row;
@@ -127,9 +129,11 @@ export async function loadLastfmParquet(parquetPath, { userCap = Infinity } = {}
         // extract the year.
         const tsRaw = obj.timestamp;
         let year = '';
-        if (typeof tsRaw === 'string') {
+        if (tsRaw instanceof Date) {
+          year = String(tsRaw.getUTCFullYear());
+        } else if (typeof tsRaw === 'string') {
           if (/^\d{4}-\d{2}-\d{2}/.test(tsRaw)) {
-            year = tsRaw.slice(0, 4);                // ISO
+            year = tsRaw.slice(0, 4);
           } else {
             const d = new Date(tsRaw);
             if (!Number.isNaN(d.getTime())) year = String(d.getUTCFullYear());
@@ -140,7 +144,7 @@ export async function loadLastfmParquet(parquetPath, { userCap = Infinity } = {}
           if (!Number.isNaN(d.getTime())) year = String(d.getUTCFullYear());
         }
         if (!year) continue;
-        const artistKey = (obj.artist_mbid && String(obj.artist_mbid).trim()) || (obj.artist_name || '').toLowerCase();
+        const artistKey = (obj.artist_id && String(obj.artist_id).trim()) || (obj.artist_name || '').toLowerCase();
         if (!artistKey) continue;
         const yearMap = byUser.get(userId);
         if (!yearMap.has(year)) yearMap.set(year, new Map());

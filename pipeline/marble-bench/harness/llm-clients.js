@@ -18,6 +18,13 @@
 
 import OpenAI from 'openai';
 
+// Capture the real OpenAI key at module load. marble-factory.js may rewrite
+// process.env.OPENAI_API_KEY later to hijack Marble's internal openai client
+// (pointing it at OpenCode Zen). Embeddings still need to hit real OpenAI, so
+// we stash the original here before any remap happens.
+const REAL_OPENAI_API_KEY = process.env.OPENAI_API_KEY;
+const REAL_OPENAI_BASE_URL = undefined; // Always hit api.openai.com for embeddings.
+
 const EMBEDDING_DIMS = {
   'text-embedding-3-small': 1536,
   'text-embedding-3-large': 3072,
@@ -83,7 +90,7 @@ export function createKimiLLM({
  * @param {number} [opts.callDelayMs]
  */
 export function createOpenAILLM({
-  apiKey = process.env.OPENAI_API_KEY,
+  apiKey = REAL_OPENAI_API_KEY,
   model = process.env.OPENAI_CHAT_MODEL || 'gpt-4o-mini',
   callDelayMs = Number(process.env.LLM_CALL_DELAY_MS || 0),
 } = {}) {
@@ -91,7 +98,7 @@ export function createOpenAILLM({
     throw new Error('createOpenAILLM: OPENAI_API_KEY is not set. Add it to .env.');
   }
 
-  const client = new OpenAI({ apiKey });
+  const client = new OpenAI({ apiKey, baseURL: 'https://api.openai.com/v1' });
   let lastCall = 0;
 
   return async function openaiLLM(prompt, callOpts = {}) {
@@ -117,17 +124,81 @@ export function createOpenAILLM({
 }
 
 /**
- * Pick an LLM provider based on env var LLM_PROVIDER, defaulting to 'openai'
- * (because Kimi keys in this repo have been unreliable). Set LLM_PROVIDER=kimi
- * once the Kimi key is confirmed working.
+ * OpenCode Zen (opencode.ai/zen/v1) — OpenAI-compatible proxy that fronts
+ * many models including Kimi K2.5. Keys begin with `sk-` and are issued at
+ * https://opencode.ai/auth. Billing is per-token against the workspace wallet.
+ *
+ * This is the path the user asked for to run Kimi via their opencode key.
+ *
+ * @param {Object} [opts]
+ * @param {string} [opts.apiKey=process.env.OPENCODE_API_KEY]
+ * @param {string} [opts.baseURL='https://opencode.ai/zen/v1']
+ * @param {string} [opts.model=process.env.OPENCODE_MODEL || 'kimi-k2.5']
+ * @param {number} [opts.callDelayMs]
+ */
+export function createOpencodeLLM({
+  apiKey = process.env.OPENCODE_API_KEY || process.env.OPENCODE_ZEN_API_KEY,
+  baseURL = process.env.OPENCODE_BASE_URL || 'https://opencode.ai/zen/v1',
+  model = process.env.OPENCODE_MODEL || 'kimi-k2.5',
+  callDelayMs = Number(process.env.LLM_CALL_DELAY_MS || 0),
+} = {}) {
+  if (!apiKey) {
+    throw new Error('createOpencodeLLM: OPENCODE_API_KEY is not set. Add it to .env.');
+  }
+
+  const client = new OpenAI({ apiKey, baseURL });
+  let lastCall = 0;
+
+  return async function opencodeLLM(prompt, callOpts = {}) {
+    if (callDelayMs > 0) {
+      const wait = callDelayMs - (Date.now() - lastCall);
+      if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+    }
+    lastCall = Date.now();
+
+    const response = await client.chat.completions.create({
+      model,
+      messages: [{ role: 'user', content: prompt }],
+      max_tokens: callOpts.maxTokens ?? 1024,
+      temperature: callOpts.temperature ?? 0.2,
+    });
+
+    const text = response?.choices?.[0]?.message?.content;
+    if (typeof text !== 'string') {
+      throw new Error(`Opencode returned no text content: ${JSON.stringify(response).slice(0, 400)}`);
+    }
+    return text;
+  };
+}
+
+/**
+ * Pick an LLM provider based on env var LLM_PROVIDER.
+ *
+ * Supported values:
+ *   'openai'    — gpt-4o-mini (default)
+ *   'kimi'      — Moonshot direct (api.moonshot.ai); requires direct Moonshot key
+ *   'opencode'  — OpenCode Zen proxy; exposes Kimi + many others via opencode.ai key
  *
  * @param {Object} [opts] Forwarded to the chosen constructor.
  */
 export function createLLM(opts = {}) {
-  const provider = (process.env.LLM_PROVIDER || 'openai').toLowerCase();
+  // marble-factory.js may have rewritten LLM_PROVIDER to 'deepseek' under the
+  // hood to make Marble's internal createLLMClient() work. Prefer the shadow
+  // _USER_LLM_PROVIDER if set so we honor the user's original choice.
+  const provider = (process.env._USER_LLM_PROVIDER || process.env.LLM_PROVIDER || 'openai').toLowerCase();
   if (provider === 'kimi' || provider === 'moonshot') return createKimiLLM(opts);
   if (provider === 'openai') return createOpenAILLM(opts);
-  throw new Error(`Unknown LLM_PROVIDER=${provider}. Use 'openai' or 'kimi'.`);
+  if (provider === 'opencode' || provider === 'zen') return createOpencodeLLM(opts);
+  if (provider === 'deepseek') {
+    // Ride the DeepSeek env vars (which marble-factory.js may have populated
+    // from OPENCODE_*). Uses the same OpenAI-compatible client shape.
+    return createOpencodeLLM({
+      apiKey: opts.apiKey || process.env.DEEPSEEK_API_KEY,
+      baseURL: opts.baseURL || process.env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com/v1',
+      model: opts.model || process.env.MARBLE_LLM_MODEL || 'deepseek-chat',
+    });
+  }
+  throw new Error(`Unknown LLM_PROVIDER=${provider}. Use 'openai', 'kimi', 'opencode', or 'deepseek'.`);
 }
 
 /**
@@ -142,7 +213,7 @@ export function createLLM(opts = {}) {
  * @param {number} [opts.batchSize=64]
  */
 export function createOpenAIEmbeddings({
-  apiKey = process.env.OPENAI_API_KEY,
+  apiKey = REAL_OPENAI_API_KEY,
   model = process.env.OPENAI_EMBEDDING_MODEL || 'text-embedding-3-small',
   batchSize = 64,
 } = {}) {
@@ -150,7 +221,9 @@ export function createOpenAIEmbeddings({
     throw new Error('createOpenAIEmbeddings: OPENAI_API_KEY is not set. Add it to .env.');
   }
 
-  const client = new OpenAI({ apiKey });
+  // Force-hit api.openai.com even if marble-factory.js has rewritten
+  // OPENAI_BASE_URL to route Marble's internal chat client through Kimi.
+  const client = new OpenAI({ apiKey, baseURL: 'https://api.openai.com/v1' });
   const dimension = EMBEDDING_DIMS[model] ?? 1536;
 
   // In-process LRU-ish cache: text → vector. Bounded to 50k entries. Critical

@@ -64,8 +64,16 @@ Marble commit inspected: `3f8c9d0` (HEAD of `main` at `/Users/skela/Documents/Gi
 ### 6. No native support for OpenAI-compatible providers other than DeepSeek
 
 - **Where**: `core/llm-provider.js` — the `createLLMClient()` switch.
-- **What**: Hardcoded providers: `anthropic`, `openai`, `deepseek`. To use Kimi/Moonshot, I'd have to hijack the DeepSeek path by setting `DEEPSEEK_BASE_URL=https://api.moonshot.ai/v1` and `DEEPSEEK_API_KEY=<kimi-key>`. Works, but confusing.
-- **Suggested fix**: Add a generic `openai-compatible` provider that reads `LLM_BASE_URL` + `LLM_API_KEY`, or expose `OPENAI_BASE_URL` override on the existing `openai` provider (the npm `openai` SDK already supports `baseURL`).
+- **What**: Hardcoded providers: `anthropic`, `openai`, `deepseek`. To use Kimi/Moonshot, OpenCode Zen, Together, Fireworks, Groq, etc. — all OpenAI-compatible — you have to hijack another path.
+- **Also**: the `openai` branch at line 81 reads `OPENAI_API_KEY` but does NOT pass `baseURL` to the SDK. The SDK does pick up `OPENAI_BASE_URL` from env automatically, so setting that works — but it's undocumented and collides with embeddings (see #13 below).
+- **Suggested fix**: Add a generic `openai-compatible` provider that reads `LLM_BASE_URL` + `LLM_API_KEY`, separate from OpenAI-proper. Or at least document the `OPENAI_BASE_URL` override and make the embeddings singleton use a different env var.
+
+### 6b. DeepSeek branch misdetects non-DeepSeek URLs as Ollama
+
+- **Where**: `core/llm-provider.js:90`.
+- **What**: `const isOllama = baseURL && !baseURL.includes('api.deepseek.com');` treats ANY non-DeepSeek URL as Ollama. So if you set `DEEPSEEK_BASE_URL=https://opencode.ai/zen/v1` (or anything else OpenAI-compatible), Marble sends requests as `POST /api/chat` with `x-api-key` header — wrong for every OpenAI-compatible endpoint I've encountered.
+- **Impact**: I couldn't ride the DeepSeek path for OpenCode Zen. Had to hijack the `openai` path via `OPENAI_BASE_URL` instead, which creates issue #13.
+- **Suggested fix**: Detect Ollama by an explicit env flag (`DEEPSEEK_IS_OLLAMA=1`) or by URL containing `/ollama` or a non-`/v1` path. Don't assume "not deepseek.com = Ollama."
 
 ### 7. `[Marble] No LLM provider configured` warning fires on every `new Marble()`
 
@@ -96,6 +104,26 @@ Marble commit inspected: `3f8c9d0` (HEAD of `main` at `/Users/skela/Documents/Gi
 - **Working mirror**: GitHub release `eifuentes/lastfm-dataset-1K v1.0` has the data as parquet (50-user subset: 24MB; full 1K: 877MB). Timestamps are stored as JS `Date.toString()` strings (e.g. `"Fri May 04 2006 19:08:57 GMT+0200"`), not ISO.
 - **Suggested fix**: Update the guide; note the timestamp format if anyone tries to parse.
 
+### 13. Embeddings singleton and chat client share `OPENAI_API_KEY`
+
+- **Where**: `core/embeddings.js:186` (module singleton), `core/llm-provider.js:81` (chat client).
+- **What**: Both read `process.env.OPENAI_API_KEY` at different times — the embeddings singleton is built at module load (frozen forever), while the chat client is rebuilt on every `createLLMClient()` call. There's no way to point chat at one OpenAI-compatible endpoint while keeping embeddings on real OpenAI.
+- **Impact**: When I hijacked the `openai` provider path to route chat through OpenCode Zen (by rewriting `OPENAI_API_KEY` + `OPENAI_BASE_URL`), Marble's embeddings tried to hit api.openai.com with the Zen key → 401, silently degraded to topic-only scoring. I worked around this by rewriting env *after* Marble's modules are loaded (so the embeddings singleton captures the real key first).
+- **Suggested fix**: Use separate env vars, e.g. `OPENAI_CHAT_API_KEY` / `OPENAI_CHAT_BASE_URL` for chat, leaving `OPENAI_API_KEY` dedicated to embeddings.
+
+### 14. Unsafe `.match(...)[0]` when LLM returns empty or non-JSON response
+
+- **Where**: `core/kg.js:921` — `const raw = JSON.parse(resp.content[0].text.match(/\{[\s\S]*\}/)[0]);`
+- **Also**: `core/kg.js:850` — `const text = resp.content[0].text;` with no null-guard on `resp.content`.
+- **What**: If the LLM returns an empty string or prose without any `{…}` block, `.match()` returns `null` and `null[0]` throws `Cannot read properties of null (reading '0')`. This crashes `learn()` → `seedClones()` whenever the model is in a bad mood.
+- **Impact**: On Kimi k2.5 via OpenCode Zen, about 2/3 of `learn()` calls failed this way in my MIND run. The learn() that DID succeed pushed nDCG@10 from 0.877 → 1.000 for that user — the code works, it just fragile-crashes on the common-in-practice case of empty LLM output.
+- **Suggested fix**:
+  ```js
+  const match = resp.content[0]?.text?.match(/\{[\s\S]*\}/);
+  if (!match) return /* sensible fallback: empty seed, warn, retry once */;
+  const raw = JSON.parse(match[0]);
+  ```
+
 ## Not issues — behavior worth documenting
 
 ### 11. `select()` returns top `count`, not all candidates
@@ -119,5 +147,8 @@ Without an LLM attached, `react()` only stores the literal `item.topics` array. 
 | 5 | Silent fallback on 429 | Medium | S |
 | 6 | No generic OpenAI-compatible provider | Low | S |
 | 7 | Warning spam on repeated `new Marble()` | Low | XS |
+| 6b | DeepSeek branch misdetects non-DeepSeek URLs as Ollama | **High** | XS (one-line fix) |
+| 13 | Embeddings + chat share `OPENAI_API_KEY` | **High** | S (rename env var) |
+| 14 | Unsafe `.match(...)[0]` crashes `learn()` on empty LLM output | **High** | XS (null-guard) |
 
-If you only do three, I'd do #1, #3, #4 — they're the ones that affect whether the validation numbers look good.
+If you only do three, I'd do #1, #3, and #4 — those three gate whether the validation numbers look good. #6b, #13, and #14 are what I'd fix to make the harness work smoothly across OpenAI-compatible providers (Kimi, Together, Fireworks, Groq, OpenCode Zen, etc).
