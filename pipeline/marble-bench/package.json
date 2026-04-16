@@ -1,0 +1,24 @@
+{
+  "name": "marble-bench",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Validation benchmarks for the Marble engine (sibling repo). Six datasets, real metrics, pass/fail verdicts.",
+  "scripts": {
+    "smoke": "node harness/smoke-test.js",
+    "mind": "node harness/run-mind-benchmark.js",
+    "mind:full": "node harness/run-mind-benchmark.js --full",
+    "movielens": "node harness/run-movielens-progressive.js",
+    "chatgpt": "node harness/run-conversation-ingestion.js",
+    "amazon": "node harness/run-amazon-benchmark.js",
+    "yelp": "node harness/run-yelp-benchmark.js",
+    "lastfm": "node harness/run-lastfm-benchmark.js",
+    "report": "node harness/generate-report.js"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.5",
+    "hyparquet": "^1.11.0",
+    "hyparquet-compressors": "^1.1.1",
+    "openai": "^6.33.0"
+  }
+}
