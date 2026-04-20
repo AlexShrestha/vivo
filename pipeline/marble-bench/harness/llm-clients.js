@@ -182,23 +182,19 @@ export function createOpencodeLLM({
  * @param {Object} [opts] Forwarded to the chosen constructor.
  */
 export function createLLM(opts = {}) {
-  // marble-factory.js may have rewritten LLM_PROVIDER to 'deepseek' under the
-  // hood to make Marble's internal createLLMClient() work. Prefer the shadow
-  // _USER_LLM_PROVIDER if set so we honor the user's original choice.
-  const provider = (process.env._USER_LLM_PROVIDER || process.env.LLM_PROVIDER || 'openai').toLowerCase();
+  const provider = (process.env.LLM_PROVIDER || 'openai').toLowerCase();
   if (provider === 'kimi' || provider === 'moonshot') return createKimiLLM(opts);
   if (provider === 'openai') return createOpenAILLM(opts);
   if (provider === 'opencode' || provider === 'zen') return createOpencodeLLM(opts);
-  if (provider === 'deepseek') {
-    // Ride the DeepSeek env vars (which marble-factory.js may have populated
-    // from OPENCODE_*). Uses the same OpenAI-compatible client shape.
+  // Generic OpenAI-compatible (matches Marble's new native provider).
+  if (provider === 'openai-compatible') {
     return createOpencodeLLM({
-      apiKey: opts.apiKey || process.env.DEEPSEEK_API_KEY,
-      baseURL: opts.baseURL || process.env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com/v1',
-      model: opts.model || process.env.MARBLE_LLM_MODEL || 'deepseek-chat',
+      apiKey: opts.apiKey || process.env.LLM_API_KEY,
+      baseURL: opts.baseURL || process.env.LLM_BASE_URL,
+      model: opts.model || process.env.MARBLE_LLM_MODEL,
     });
   }
-  throw new Error(`Unknown LLM_PROVIDER=${provider}. Use 'openai', 'kimi', 'opencode', or 'deepseek'.`);
+  throw new Error(`Unknown LLM_PROVIDER=${provider}. Use 'openai', 'kimi', 'opencode', or 'openai-compatible'.`);
 }
 
 /**

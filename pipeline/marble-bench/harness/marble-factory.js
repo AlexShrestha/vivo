@@ -10,43 +10,17 @@
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-// ── OpenCode / Zen routing workaround ────────────────────────────────────────
-// Marble's internal createLLMClient() (core/llm-provider.js) doesn't know
-// about our 'opencode' provider. Its DeepSeek branch also treats any non-
-// api.deepseek.com URL as Ollama-shape, which is wrong for OpenCode Zen.
+// ── OpenCode Zen routing ─────────────────────────────────────────────────────
+// As of marble commit 9c69de5, Marble natively supports LLM_PROVIDER=
+// openai-compatible with LLM_BASE_URL + LLM_API_KEY + MARBLE_LLM_MODEL.
+// No more env-remap hacks needed — the harness just sets those and Marble
+// routes through the Zen endpoint cleanly for both its internal chat client
+// (seedClones, breedStrongClones, investigate) and for any other code paths
+// that use createLLMClient().
 //
-// Fix: hijack Marble's 'openai' branch — set LLM_PROVIDER=openai, rewrite
-// OPENAI_API_KEY and OPENAI_BASE_URL so the openai npm SDK hits Zen.
-//
-// CRITICAL TIMING: Marble's scorer imports an `embeddings` singleton that's
-// built at module load from `process.env.OPENAI_API_KEY`. If we rewrite the
-// key BEFORE Marble loads, the singleton freezes with the opencode key and
-// hits api.openai.com → 401. So we apply the remap *after* Marble's modules
-// are cached (first loadMarbleClass call), but before any `new Marble()`.
-//
-// The chat client is re-created dynamically on each createLLMClient() call,
-// so it picks up the post-remap env and hits Zen correctly.
-//
-// A `_USER_LLM_PROVIDER` shadow var preserves the original choice so the
-// harness's own createLLM() still routes the constructor-time llm function
-// via createOpencodeLLM (which goes to Zen directly).
-
-const REAL_OPENAI_API_KEY_AT_LOAD = process.env.OPENAI_API_KEY;
-
-function applyOpencodeRemapPostMarbleLoad() {
-  const original = (process.env._USER_LLM_PROVIDER || process.env.LLM_PROVIDER || '').toLowerCase();
-  if (original !== 'opencode' && original !== 'zen') return;
-  if (process.env._OPENCODE_REMAP_APPLIED === '1') return;
-  const apiKey = process.env.OPENCODE_API_KEY || process.env.OPENCODE_ZEN_API_KEY || '';
-  const baseURL = process.env.OPENCODE_BASE_URL || 'https://opencode.ai/zen/v1';
-  const model = process.env.OPENCODE_MODEL || 'kimi-k2.5';
-  process.env._USER_LLM_PROVIDER = original;
-  process.env.LLM_PROVIDER = 'openai';
-  process.env.OPENAI_API_KEY = apiKey;
-  process.env.OPENAI_BASE_URL = baseURL;
-  if (!process.env.MARBLE_LLM_MODEL) process.env.MARBLE_LLM_MODEL = model;
-  process.env._OPENCODE_REMAP_APPLIED = '1';
-}
+// The harness's own createLLM() still points at Zen directly for the llm
+// function we pass to the Marble constructor; both paths go to the same
+// endpoint and share the same key.
 
 import { createLLM, createOpenAIEmbeddings } from './llm-clients.js';
 
@@ -92,10 +66,6 @@ export async function loadMarbleClass() {
       `Failed to load Marble class from ${entry}. Check MARBLE_PATH in .env (resolved to ${marbleRoot}).`,
     );
   }
-  // Marble's module tree (including the embeddings singleton) is now cached.
-  // Safe to rewrite env vars for the internal chat client without affecting
-  // the already-frozen embeddings singleton.
-  applyOpencodeRemapPostMarbleLoad();
   return mod.Marble;
 }
 
@@ -118,12 +88,14 @@ export async function buildMarble({
   const Marble = await loadMarbleClass();
 
   const llm = withLLM ? getSharedLLM() : null;
-  // Always pass our cached/retry-hardened OpenAI embeddings wrapper when
-  // embeddings are requested. Marble's internal "local" ONNX provider was
-  // removed in recent Marble versions — falling through to NullEmbeddings
-  // silently disables semantic scoring. Our wrapper caches embeddings across
-  // users within a run and retries on 429.
-  const embeddings = withEmbeddings ? getSharedEmbeddings() : null;
+  // Let Marble build its own embeddings singleton from EMBEDDINGS_PROVIDER +
+  // OPENAI_API_KEY. The singleton exposes `findMostSimilar(text, others, k)`
+  // which the scorer needs; our thin harness wrapper only has `embed()`.
+  // As of the OOTB-pass-2 fixes, Marble's singleton also has built-in
+  // retry/backoff and respects OPENAI_EMBEDDINGS_* split-provider env vars,
+  // so we don't lose anything by deferring to it.
+  const embeddings = null;
+  void withEmbeddings;
 
   const kgPath = storage
     ?? path.resolve(
