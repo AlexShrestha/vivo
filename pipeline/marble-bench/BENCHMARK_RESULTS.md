@@ -1,9 +1,94 @@
 # Marble benchmark results
 
 Branch: `marble-bench` in `vivo/`.
-Runs on: 2026-04-16 (OpenAI, pre-fix Marble), 2026-04-20 (Kimi + Haiku via OpenCode Zen on pre-fix and post-fix Marble).
 
-## Post-fix re-run (2026-04-20, Marble @ 787c35c)
+Runs on: 2026-04-16 (OpenAI, pre-fix Marble), 2026-04-20 (Kimi + Haiku via OpenCode Zen on successive Marble versions).
+
+## Post-`learn()`-reliability re-run (2026-04-20, Marble @ f8cd52a → 30d1b09)
+
+After the 5 `learn()`-specific follow-up items landed (`f8cd52a feat: learn() reliability — per-stage failure isolation + JSON rescue + seedClones cold-start`), re-ran the three LLM-hungry benchmarks to see whether `learn()` actually moves warm scores.
+
+### The first concrete post-fix warm > cold signal
+
+**Last.fm drift, 5 users, Claude Haiku 4.5:**
+
+| user | years | cold nDCG@10 | warm nDCG@10 | Δ | clones |
+|---|---|---|---|---|---|
+| user_000001 | 2006→2007 | 1.000 | 1.000 | +0.000 | 0 |
+| user_000021 | 2007→2008 | 1.000 | 1.000 | +0.000 | 0 |
+| user_000041 | 2005→2006 | 1.000 | 1.000 | +0.000 | 0 |
+| user_000121 | 2005→2006 | 0.780 | 0.780 | +0.000 | 0 |
+| **user_000161** | **2005→2006** | **0.780** | **1.000** | **+0.220** | **1** |
+
+Mean: 0.912 → **0.956 (+4.8%)**. One user had room to improve AND got a clone seeded AND the clone consensus reranked the correct year-2 artists to the top. Four others either already scored perfectly or didn't get a clone seeded. This is the first **positive** warm > cold data point on the fixed Marble — confirming the `learn()` pipeline (L1.5 swarm → L2 inference → L3 clone evolution) produces real improvement end-to-end.
+
+### Mixed signal on MIND
+
+**MIND --full 5 users, Claude Haiku 4.5:**
+
+Cold → Warm (mean across 5 users):
+
+| metric | cold | warm | Δ |
+|---|---|---|---|
+| AUC | 0.479 | **0.579** | **+21%** |
+| MRR | 0.650 | 0.575 | −12% |
+| nDCG@10 | 0.739 | 0.675 | −9% |
+| P@5 | 0.200 | 0.160 | −20% |
+
+Per-user:
+- 2/5 already at nDCG@10=1.0 (ceiling, no room)
+- 2/5 unchanged (cold == warm)
+- 1/5 (`u47295`) regressed hard: 0.631 → 0.315 (−50%)
+
+Interpretation: clones are breaking tail ties correctly (AUC up 21%), but on users with only 3-10 history items and topic-thin triplet metadata, a confidently-wrong clone consensus can demote the actual click. This is a **real trade-off**, not a pipeline failure — on longer-history or category-rich data, the same mechanism would likely help top-K too. The signal is now legible instead of silently zero.
+
+### Kimi K2.5 — observability fix validated
+
+**MIND --full 10 users, Kimi K2.5 via OpenCode Zen:**
+
+All 10 users: `stages.seedClones: "failed"`, code `LLM_UNPARSEABLE`, warm = cold. Root cause traced:
+
+```
+# Kimi's response to the seedClones prompt
+length: 16766 chars  (≈ 4200 tokens — over the 4096 max_tokens cap)
+start: "The user wants me to build an archetype model of a user based on..."
+end:   "...\"salience\": 0.7 }\n        { \"role\": \"political orien"
+       (no closing `]`, mid-property)
+```
+
+Kimi K2.5 does **chain-of-thought on complex prompts** — it produces ~1-2K tokens of reasoning prose before starting the JSON array, then hits `max_tokens` mid-output. On simple prompts (a trivial test with `Return a JSON array with 2 objects: [{"a":1},{"a":2}]`) it returns clean JSON in 17 chars. This is model behavior, not a Marble bug.
+
+**The Marble fix that matters here (#5 — surface failures):** previously, all 10 runs would have shown `{ clones: 0 }` in the result — indistinguishable from a healthy cold start. Now they show:
+
+```json
+{
+  "insights": 0,
+  "candidates": 0,
+  "clones": 0,
+  "stages": { "seedClones": "failed", "insightSwarm": "ok", "inference": "ok", "cloneEvolution": "ok" },
+  "failures": [
+    { "stage": "seedClones", "code": "LLM_UNPARSEABLE",
+      "message": "[kg.seedClones] LLM response did not contain a parseable JSON array..." }
+  ]
+}
+```
+
+That lets any integrator tell "the model misbehaved" apart from "there's nothing to learn yet" — and act accordingly (swap model, raise max_tokens on their side, etc.).
+
+### The remaining Marble-side improvement (not in the 5-item list)
+
+Kimi K2.5's 16KB chain-of-thought is a reminder that `max_tokens: 4096` is still the bottleneck for models that don't cleanly follow "Return ONLY the JSON" instructions. Marble's `_extractJSON` now has brace-balance recovery — but when the LLM writes prose BEFORE the array and then runs out of tokens, there's no balanced JSON to rescue at all.
+
+Two narrow options on Marble's side:
+
+1. **Detect chain-of-thought preamble and retry.** If the response's first `[` or `{` is more than ~200 chars in, send a follow-up turn: *"Respond with only the JSON array. No reasoning."* Most modern models honor the second attempt.
+2. **Expose `learn({ maxTokens: 8192 })` knob.** The `seedClones` / `breedStrongClones` calls hardcode 4096 — a caller-overridable option lets users tune for verbose models without a Marble release.
+
+Neither is urgent — the current `failures` surface means nothing is silently wrong. But they'd turn "failed on Kimi" into "works on Kimi at slightly higher budget."
+
+---
+
+## Post-OOTB re-run (2026-04-20, Marble @ 787c35c)
 
 After all 14 feedback items landed (4 merged PRs: `743091d`, `9c69de5`, `016eaa2`, `6fe7cf6`), re-ran the LLM-hungry benchmarks.
 

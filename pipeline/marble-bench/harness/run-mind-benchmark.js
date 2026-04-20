@@ -170,9 +170,12 @@ async function runOneUser({ row, news, popularity, rng, withFullPipeline }) {
     });
 
     let warm = null;
+    let learnResult = null;
     if (withFullPipeline) {
       try {
-        await marble.learn();
+        // New Marble (f8cd52a+) returns { insights, candidates, clones, stages, failures }.
+        // Capture so we can distinguish "healthy cold start" from "stage failed".
+        learnResult = await marble.learn();
         const selected = await marble.select(candidates);
         const warmScoreMap = new Map();
         for (const item of selected) {
@@ -190,6 +193,7 @@ async function runOneUser({ row, news, popularity, rng, withFullPipeline }) {
       userId: row.userId,
       cold,
       warm,
+      learn: learnResult, // null if cold-only mode or learn() threw
       candidateCount: candidates.length,
       clickCount,
       historyLength: historyItems.length,
@@ -274,6 +278,30 @@ async function main() {
     log(formatMetrics(m).split('\n').map((l) => '│  ' + l).join('\n'));
   }
   log(`╰${'─'.repeat(60)}\n`);
+
+  // learn() stage breakdown (only present when marble.learn() was called).
+  if (FULL_MODE) {
+    const withLearn = results.filter((r) => r.learn);
+    if (withLearn.length > 0) {
+      const seedOk = withLearn.filter((r) => r.learn?.stages?.seedClones === 'ok').length;
+      const seedFailed = withLearn.filter((r) => r.learn?.stages?.seedClones === 'failed').length;
+      const seedSkipped = withLearn.filter((r) => r.learn?.stages?.seedClones === 'skipped').length;
+      const withClones = withLearn.filter((r) => (r.learn?.clones ?? 0) > 0).length;
+      log(`╭─ learn() stage outcomes (${withLearn.length}/${results.length} users) ${'─'.repeat(10)}`);
+      log(`│  seedClones:  ok=${seedOk}  failed=${seedFailed}  skipped=${seedSkipped}`);
+      log(`│  users with at least 1 clone after learn(): ${withClones}`);
+      const commonFailures = {};
+      for (const r of withLearn) {
+        for (const f of r.learn?.failures || []) {
+          commonFailures[f.code || f.stage] = (commonFailures[f.code || f.stage] || 0) + 1;
+        }
+      }
+      if (Object.keys(commonFailures).length) {
+        log(`│  failure codes: ${JSON.stringify(commonFailures)}`);
+      }
+      log(`╰${'─'.repeat(60)}\n`);
+    }
+  }
 
   // Pass criteria — weighted toward ranking quality (the actual product signal)
   // over AUC (which punishes Marble's tied tail). Guide says AUC > 0.55 is
