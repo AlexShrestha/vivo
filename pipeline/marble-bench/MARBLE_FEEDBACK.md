@@ -111,6 +111,13 @@ Marble commit inspected: `3f8c9d0` (HEAD of `main` at `/Users/skela/Documents/Gi
 - **Impact**: When I hijacked the `openai` provider path to route chat through OpenCode Zen (by rewriting `OPENAI_API_KEY` + `OPENAI_BASE_URL`), Marble's embeddings tried to hit api.openai.com with the Zen key → 401, silently degraded to topic-only scoring. I worked around this by rewriting env *after* Marble's modules are loaded (so the embeddings singleton captures the real key first).
 - **Suggested fix**: Use separate env vars, e.g. `OPENAI_CHAT_API_KEY` / `OPENAI_CHAT_BASE_URL` for chat, leaving `OPENAI_API_KEY` dedicated to embeddings.
 
+### 15. Hardcoded small `max_tokens` values in clone seed/breed prompts
+
+- **Where**: `core/kg.js:847` (`seedClones`, `max_tokens: 1200`), `core/kg.js:895` (`breedStrongClones`, `max_tokens: 600`).
+- **What**: Both prompts request nested JSON structures (gap + hypothesis + kgOverrides with beliefs[]/preferences[]/identities[] arrays). Real LLM output for these regularly exceeds 600-1200 tokens, at which point the response truncates mid-JSON and crashes the unsafe `.match(...)[0]` parse at `kg.js:921`.
+- **Impact**: With Claude Haiku 4.5 via Zen, `learn()` succeeded on 3/5 MIND users and all 3 hit the JSON truncation. Raising max_tokens on the harness side doesn't help because Marble's inner OpenAI client passes these caller-specified values through directly.
+- **Suggested fix**: Bump `max_tokens` to 4096 in both calls. Also add the `.match()` null-guard (#14) so a truncation doesn't crash — just returns a "retry once" or graceful skip.
+
 ### 14. Unsafe `.match(...)[0]` when LLM returns empty or non-JSON response
 
 - **Where**: `core/kg.js:921` — `const raw = JSON.parse(resp.content[0].text.match(/\{[\s\S]*\}/)[0]);`
