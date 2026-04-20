@@ -22,11 +22,11 @@ After the 5 `learn()`-specific follow-up items landed (`f8cd52a feat: learn() re
 
 Mean: 0.912 → **0.956 (+4.8%)**. One user had room to improve AND got a clone seeded AND the clone consensus reranked the correct year-2 artists to the top. Four others either already scored perfectly or didn't get a clone seeded. This is the first **positive** warm > cold data point on the fixed Marble — confirming the `learn()` pipeline (L1.5 swarm → L2 inference → L3 clone evolution) produces real improvement end-to-end.
 
-### Mixed signal on MIND
+### learn() actively hurts top-K on MIND cold-start (real negative finding)
 
-**MIND --full 5 users, Claude Haiku 4.5:**
+**MIND --full, Claude Haiku 4.5, two independent runs, same seed:**
 
-Cold → Warm (mean across 5 users):
+Run 1 (earlier):
 
 | metric | cold | warm | Δ |
 |---|---|---|---|
@@ -35,12 +35,27 @@ Cold → Warm (mean across 5 users):
 | nDCG@10 | 0.739 | 0.675 | −9% |
 | P@5 | 0.200 | 0.160 | −20% |
 
-Per-user:
-- 2/5 already at nDCG@10=1.0 (ceiling, no room)
-- 2/5 unchanged (cold == warm)
-- 1/5 (`u47295`) regressed hard: 0.631 → 0.315 (−50%)
+Run 2 (instrumented with `stages`/`failures`):
 
-Interpretation: clones are breaking tail ties correctly (AUC up 21%), but on users with only 3-10 history items and topic-thin triplet metadata, a confidently-wrong clone consensus can demote the actual click. This is a **real trade-off**, not a pipeline failure — on longer-history or category-rich data, the same mechanism would likely help top-K too. The signal is now legible instead of silently zero.
+| metric | cold | warm | Δ |
+|---|---|---|---|
+| AUC | 0.479 | 0.436 | **−9%** |
+| MRR | 0.650 | 0.473 | **−27%** |
+| nDCG@10 | 0.739 | 0.601 | **−19%** |
+| P@5 | 0.200 | 0.160 | −20% |
+
+Second run's `learn()` stage breakdown: **seedClones ok=5/5, 4/5 users got at least 1 clone** — so this isn't a pipeline failure. It's the clones themselves making ranking worse.
+
+Same seeded PRNG, same model, same data — but different warm scores because **`seedClones` output is LLM-non-deterministic**. Each run invents different archetype hypotheses, different kgOverrides, and they reach different (wrong) consensus.
+
+**What's happening**: on MIND triplet data, users have 3-10 history items with only tokenized-keyword "topics" (no real categories). A confidently-wrong clone archetype ("this user is a sports fan") is enough to demote the actual click. The AUC uptick in run 1 was a coin flip — run 2 produced a clone that hurt both top-K AND the tail.
+
+**This is valuable feedback for Marble**, not a pipeline break:
+- On richer data (real categories, ≥20 history items, stable user signal), clone consensus should help
+- On thin cold-start data, clones introduce variance that the current cloneBoost weight (0.3) can't dampen enough
+- **Suggested Marble follow-up**: down-weight clone consensus based on seed confidence. If `seedClones` produced clones from `(none provided — infer gaps from the known data)` (cold-start branch), set `cloneBoostWeight` lower by default, or skip clone consensus entirely until the KG has ≥ N signals.
+
+The observability fix makes this diagnosable in one glance: `seedClones: "ok", clones: 1, warm < cold` = clones misfired. Before the fix, this would have looked identical to "learn() didn't run."
 
 ### Kimi K2.5 — observability fix validated
 
