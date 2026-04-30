@@ -1,5 +1,76 @@
 # Marble benchmark results
 
+## ★ Pure-LLM control comparison (2026-04-30, Marble @ f8cd52a, Haiku 4.5)
+
+Added a fifth ranker: `pureLLM` — sends user history + candidate list to the LLM in a single prompt and asks for a ranked JSON array of indices. No KG, no embeddings, no clones. Same Haiku-4.5 model that drives Marble's `learn()`.
+
+This is the control test for *"is Marble actually adding value over just asking the LLM?"*
+
+### MIND cold-start, 30 users
+
+| Ranker | AUC | MRR | nDCG@10 | P@5 |
+|---|---|---|---|---|
+| random | 0.579 | 0.248 | 0.322 | 0.100 |
+| popularity | 0.545 | 0.381 | 0.474 | 0.113 |
+| textJaccard | 0.578 | 0.378 | 0.474 | 0.153 |
+| **marble** | 0.476 | **0.587** | **0.687** | **0.220** |
+| **pureLLM** | **0.690** | 0.500 | 0.523 | 0.153 |
+
+**Verdict on MIND**: Marble wins top-K (nDCG@10 +31%, MRR +17%, P@5 +44% over pureLLM). PureLLM wins AUC (+45%) — full-list spread, no tied tail. Choose by use case: news curation cares about top-K, so Marble wins for VIVO. Search relevance / triage cares about full-list calibration, where pureLLM wins.
+
+### MovieLens 100K progressive, 20 users (the surprising result)
+
+```
+                  K=1     K=3     K=5     K=10    K=20
+Marble nDCG@10    0.696   0.696   0.633   0.649   0.622  ↓ DECREASING
+pureLLM nDCG@10   0.571   0.657   0.599   0.642   0.717  ↑ INCREASING
+
+Marble MRR        0.710   0.710   0.636   0.662   0.604  ↓ DECREASING
+pureLLM MRR       0.707   0.822   0.765   0.782   0.835  ↑ INCREASING
+
+Marble P@5        0.737   0.737   0.663   0.663   0.653  ↓ DECREASING
+pureLLM P@5       0.547   0.632   0.632   0.621   0.716  ↑ INCREASING
+```
+
+- At **K=1** (one rating of history): Marble wins 0.696 vs 0.571 (**Marble +22%**)
+- At **K=20**: pureLLM wins 0.717 vs 0.622 (**pureLLM +15%**)
+- Crossover around K=3-5
+
+**The "Day N > Day 1" claim — which Marble has failed in every progressive test we ran — is empirically *true* for the pure LLM in the exact same setup with the exact same data.** The LLM scales with history; Marble's cold-score does not when reactions are replayed without `learn()`.
+
+This is the most informative finding of the whole exercise: it isolates "progressive learning from history" as a property of the LLM, not of Marble's KG/scorer machinery. Marble's value-add is the cold-start ranking quality, not history scaling.
+
+Implication: a production VIVO pipeline that wants both wins might:
+1. Use **Marble for cold-start** (when history < ~3 items) — wins by 22%
+2. Switch to **pureLLM ranking** as history grows past ~5 items — wins by 15%
+3. Or combine: Marble for top-K, LLM rerank within Marble's top 30 for AUC quality
+
+### Last.fm drift, 5 users
+
+| User | Marble cold | Marble warm | pureLLM | Note |
+|---|---|---|---|---|
+| user_000001 | 1.000 | 0.727 | 0.359 | clones hurt; Marble cold +179% over pureLLM |
+| user_000021 | 1.000 | 1.000 | 1.000 | three-way tie at ceiling |
+| user_000041 | 1.000 | 1.000 | 0.649 | Marble dominates |
+| user_000121 | 0.780 | 0.780 | **1.000** | pureLLM wins (LLM general artist knowledge) |
+| user_000161 | 0.780 | 1.000 | 1.000 | clone matched pureLLM |
+
+Means: Marble cold **0.912**, Marble warm 0.901, pureLLM **0.802**. Marble cold **+14%** over pureLLM. Heavily ceiling-dominated (3/5 cold=1.0).
+
+### Cross-dataset summary
+
+| Dataset | What pureLLM is good for | What Marble is good for |
+|---|---|---|
+| MIND cold-start | Full-list AUC (+45%) | Top-K nDCG@10 (+31%), MRR (+17%), P@5 (+44%) |
+| MovieLens progressive | Scales with history (+15% at K=20) | Cold-start with K=1 (+22%) |
+| Last.fm drift | Marginal, 1/5 users | Mean nDCG@10 (+14% over pureLLM) |
+
+**Bottom line: Marble adds clear, consistent value at cold-start top-K ranking. PureLLM has a meaningful edge on progressive learning from accumulated history.** Both are real, both are reproducible, neither is universal.
+
+---
+
+## Marble benchmark results
+
 Branch: `marble-bench` in `vivo/`.
 
 Runs on: 2026-04-16 (OpenAI, pre-fix Marble), 2026-04-20 (Kimi + Haiku via OpenCode Zen on successive Marble versions).
