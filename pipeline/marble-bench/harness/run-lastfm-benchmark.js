@@ -38,6 +38,10 @@ import { ensureLastfm, loadLastfmParquet } from '../datasets/lastfm-loader.js';
 import { tokenize } from './baselines.js';
 import { ndcgAtK, mrr, precisionAtK, mean } from './metrics.js';
 import { buildMarble, disposeMarble } from './marble-factory.js';
+import { pureLLMRankScores } from './pure-llm-ranker.js';
+
+const argvL = process.argv.slice(2);
+const WITH_PURE_LLM = argvL.includes('--pure-llm') || process.env.WITH_PURE_LLM === '1';
 
 const USER_CAP = Number(process.env.LASTFM_USER_CAP || 15);
 const LINE_CAP = Number(process.env.LASTFM_LINE_CAP || 1_500_000);
@@ -156,6 +160,21 @@ async function main() {
           .map((x) => x.l);
         const afterNdcg = ndcgAtK(afterSorted, 10);
 
+        // Pure-LLM control: no Marble, just ask the LLM to rank y2 candidates
+        // given the year-1 listening history.
+        let pureLLMNdcg = null;
+        if (WITH_PURE_LLM) {
+          const llmScores = await pureLLMRankScores({
+            historyItems: y1Items,
+            candidates,
+          });
+          const llmSorted = labels
+            .map((l, idx) => ({ l, s: llmScores[idx] ?? 0 }))
+            .sort((a, b) => b.s - a.s)
+            .map((x) => x.l);
+          pureLLMNdcg = ndcgAtK(llmSorted, 10);
+        }
+
         results.push({
           userId: d.userId,
           years: [d.y1, d.y2],
@@ -163,6 +182,7 @@ async function main() {
           beforeNdcg,
           afterNdcg,
           delta: afterNdcg - beforeNdcg,
+          pureLLMNdcg,
           cloneCount: marble.kg.getActiveClones?.().length ?? 0,
         });
       } finally {
@@ -183,6 +203,10 @@ async function main() {
   log(`│  mean nDCG@10 before learn(): ${meanBefore.toFixed(4)}`);
   log(`│  mean nDCG@10 after  learn(): ${meanAfter.toFixed(4)}`);
   log(`│  improved: ${improved}/${results.length} (${(improvedPct * 100).toFixed(1)}%)`);
+  if (WITH_PURE_LLM) {
+    const meanPure = mean(results.map((r) => r.pureLLMNdcg).filter((x) => x != null));
+    log(`│  mean nDCG@10 pure-LLM control: ${meanPure.toFixed(4)}`);
+  }
   log(`╰${'─'.repeat(60)}\n`);
 
   const pass = {

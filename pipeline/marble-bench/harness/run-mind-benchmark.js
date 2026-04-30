@@ -32,11 +32,15 @@ import { ensureMindSmall, loadMindParquet } from '../datasets/mind-loader.js';
 import { auc, mrr, ndcgAtK, precisionAtK, mean, formatMetrics } from './metrics.js';
 import { randomScores, popularityScores, textJaccardScores } from './baselines.js';
 import { buildMarble, disposeMarble } from './marble-factory.js';
+import { pureLLMRankScores } from './pure-llm-ranker.js';
 
 const argv = process.argv.slice(2);
 const FULL_MODE = argv.includes('--full');
 const QUIET = argv.includes('--quiet');
 const USER_SAMPLE = Number(process.env.MIND_USER_SAMPLE || 200);
+// Whether to also run the pure-LLM control ranker. Off by default because
+// it adds an LLM call per user; flip with WITH_PURE_LLM=1 or `--pure-llm`.
+const WITH_PURE_LLM = argv.includes('--pure-llm') || process.env.WITH_PURE_LLM === '1';
 
 function log(msg) {
   if (!QUIET) console.log(msg);
@@ -109,6 +113,7 @@ async function scoreImpression({
   popularity,
   marble,
   rng,
+  withPureLLM,
 }) {
   const results = {};
   results.random = metricsFor(labels, randomScores(candidates.length, rng));
@@ -126,10 +131,19 @@ async function scoreImpression({
   const marbleScores = candidates.map((c) => marbleScoreMap.get(c.id) ?? 0);
   results.marble = metricsFor(labels, marbleScores);
 
+  // Pure-LLM control: ranks via a single LLM call, no Marble machinery.
+  if (withPureLLM) {
+    const llmScores = await pureLLMRankScores({
+      historyItems,
+      candidates,
+    });
+    results.pureLLM = metricsFor(labels, llmScores);
+  }
+
   return results;
 }
 
-async function runOneUser({ row, news, popularity, rng, withFullPipeline }) {
+async function runOneUser({ row, news, popularity, rng, withFullPipeline, withPureLLM }) {
   // Resolve candidates and align labels (triplet-format preserves order).
   const candidates = [];
   const labels = [];
@@ -167,6 +181,7 @@ async function runOneUser({ row, news, popularity, rng, withFullPipeline }) {
       popularity,
       marble,
       rng,
+      withPureLLM,
     });
 
     let warm = null;
@@ -224,7 +239,7 @@ function aggregateWarm(perUser) {
 async function main() {
   const t0 = performance.now();
   log(`\n╭─ MIND-small benchmark ${'─'.repeat(40)}`);
-  log(`│  mode: ${FULL_MODE ? 'FULL (cold + learn + clones)' : 'COLD-START ONLY'}`);
+  log(`│  mode: ${FULL_MODE ? 'FULL (cold + learn + clones)' : 'COLD-START ONLY'}${WITH_PURE_LLM ? ' + pure-LLM control' : ''}`);
   log(`│  sample: ${USER_SAMPLE} users with 3–10 history items`);
   log(`│  provider: ${process.env.LLM_PROVIDER || 'openai'} / ${process.env.OPENAI_EMBEDDING_MODEL || 'text-embedding-3-small'}`);
   log(`╰${'─'.repeat(60)}\n`);
@@ -252,6 +267,7 @@ async function main() {
         popularity,
         rng,
         withFullPipeline: FULL_MODE,
+        withPureLLM: WITH_PURE_LLM,
       });
       if (r) results.push(r);
     } catch (err) {
@@ -264,6 +280,7 @@ async function main() {
   log(`\nEvaluated ${results.length} users in ${elapsedSec}s\n`);
 
   const rankers = ['random', 'popularity', 'textJaccard', 'marble'];
+  if (WITH_PURE_LLM) rankers.push('pureLLM');
   const table = {};
   for (const r of rankers) {
     table[r] = aggregateMetrics(results, r);

@@ -33,6 +33,7 @@ import { performance } from 'node:perf_hooks';
 import { loadMovieLens } from '../datasets/movielens-loader.js';
 import { ndcgAtK, mrr, precisionAtK, mean, formatMetrics } from './metrics.js';
 import { buildMarble, disposeMarble } from './marble-factory.js';
+import { pureLLMRankScores } from './pure-llm-ranker.js';
 
 const argv = process.argv.slice(2);
 const QUIET = argv.includes('--quiet');
@@ -40,6 +41,7 @@ const MIN_RATINGS = Number(process.env.MOVIELENS_MIN_RATINGS || 50);
 const K_VALUES = [1, 3, 5, 10, 20];
 const NEG_POOL_SIZE = 50;
 const USER_CAP = Number(process.env.MOVIELENS_USER_CAP || 100);
+const WITH_PURE_LLM = argv.includes('--pure-llm') || process.env.WITH_PURE_LLM === '1';
 
 function log(msg) {
   if (!QUIET) console.log(msg);
@@ -95,12 +97,32 @@ async function evalUserAtK({
     const scores = testCandidates.map((id) => scoreMap.get(id) ?? 0);
     const sorted = rank(testLabels, scores);
 
-    return {
-      ndcg5: ndcgAtK(sorted, 5),
-      ndcg10: ndcgAtK(sorted, 10),
-      mrr: mrr([sorted]),
-      p5: precisionAtK(sorted, 5),
+    const out = {
+      marble: {
+        ndcg5: ndcgAtK(sorted, 5),
+        ndcg10: ndcgAtK(sorted, 10),
+        mrr: mrr([sorted]),
+        p5: precisionAtK(sorted, 5),
+      },
     };
+
+    // Pure-LLM control on the same history + candidate set.
+    if (WITH_PURE_LLM) {
+      const histItems = history.map((h) => items.get(h.itemId)).filter(Boolean);
+      const llmScores = await pureLLMRankScores({
+        historyItems: histItems,
+        candidates: candObjs,
+      });
+      const llmSorted = rank(testLabels, llmScores);
+      out.pureLLM = {
+        ndcg5: ndcgAtK(llmSorted, 5),
+        ndcg10: ndcgAtK(llmSorted, 10),
+        mrr: mrr([llmSorted]),
+        p5: precisionAtK(llmSorted, 5),
+      };
+    }
+
+    return out;
   } finally {
     await disposeMarble(marble);
   }
@@ -194,33 +216,40 @@ async function main() {
   const elapsedSec = ((performance.now() - t0) / 1000).toFixed(1);
   log(`\nEvaluated ${results.length} users in ${elapsedSec}s\n`);
 
-  // Aggregate: for each K, the mean nDCG@10, nDCG@5, MRR, P@5 across users.
+  // Aggregate: for each K, the mean metrics across users — broken down by
+  // ranker (marble + optionally pureLLM).
   const curve = {};
+  const rankers = WITH_PURE_LLM ? ['marble', 'pureLLM'] : ['marble'];
   for (const K of K_VALUES) {
     const key = `k${K}`;
-    curve[key] = {
-      ndcg5: mean(results.map((r) => r[key]?.ndcg5 ?? null)),
-      ndcg10: mean(results.map((r) => r[key]?.ndcg10 ?? null)),
-      mrr: mean(results.map((r) => r[key]?.mrr ?? null)),
-      p5: mean(results.map((r) => r[key]?.p5 ?? null)),
-    };
+    curve[key] = {};
+    for (const ranker of rankers) {
+      curve[key][ranker] = {
+        ndcg5: mean(results.map((r) => r[key]?.[ranker]?.ndcg5 ?? null)),
+        ndcg10: mean(results.map((r) => r[key]?.[ranker]?.ndcg10 ?? null)),
+        mrr: mean(results.map((r) => r[key]?.[ranker]?.mrr ?? null)),
+        p5: mean(results.map((r) => r[key]?.[ranker]?.p5 ?? null)),
+      };
+    }
   }
 
-  log(`╭─ Progressive curve (mean across ${results.length} users) ${'─'.repeat(15)}`);
-  log(`│  K       nDCG@5   nDCG@10  MRR      P@5`);
-  for (const K of K_VALUES) {
-    const r = curve[`k${K}`];
-    log(
-      `│  K=${String(K).padEnd(2)}    ${r.ndcg5.toFixed(4)}   ${r.ndcg10.toFixed(4)}   ${r.mrr.toFixed(4)}   ${r.p5.toFixed(4)}`,
-    );
+  for (const ranker of rankers) {
+    log(`╭─ Progressive curve [${ranker}] across ${results.length} users ${'─'.repeat(8)}`);
+    log(`│  K       nDCG@5   nDCG@10  MRR      P@5`);
+    for (const K of K_VALUES) {
+      const r = curve[`k${K}`][ranker];
+      log(
+        `│  K=${String(K).padEnd(2)}    ${r.ndcg5.toFixed(4)}   ${r.ndcg10.toFixed(4)}   ${r.mrr.toFixed(4)}   ${r.p5.toFixed(4)}`,
+      );
+    }
+    log(`╰${'─'.repeat(60)}\n`);
   }
-  log(`╰${'─'.repeat(60)}\n`);
 
-  // Pass criteria
-  const k1 = curve.k1.ndcg10;
-  const k10 = curve.k10.ndcg10;
-  const k20 = curve.k20.ndcg10;
-  const monotonic = K_VALUES.every((K, i) => i === 0 || curve[`k${K}`].ndcg10 >= curve[`k${K_VALUES[i - 1]}`].ndcg10 - 0.01);
+  // Pass criteria — based on Marble curve.
+  const k1 = curve.k1.marble.ndcg10;
+  const k10 = curve.k10.marble.ndcg10;
+  const k20 = curve.k20.marble.ndcg10;
+  const monotonic = K_VALUES.every((K, i) => i === 0 || curve[`k${K}`].marble.ndcg10 >= curve[`k${K_VALUES[i - 1]}`].marble.ndcg10 - 0.01);
   const pass = {
     'nDCG@10(K=10) ≥ 1.5× nDCG@10(K=1)': k10 >= k1 * 1.5,
     'nDCG@10 curve monotonic (allowing 0.01 wiggle)': monotonic,
