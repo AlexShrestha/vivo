@@ -3,490 +3,682 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>VIVO — Your 60 Seconds</title>
-  <meta name="description" content="The most important 60 seconds of your day. AI-powered daily briefing. Personalized. Spoken. Yours.">
+  <title>×marble · vivo — your day, in sixty seconds</title>
+  <meta name="description" content="A daily AI video briefing, personalized to you. Sixty seconds. Spoken. Yours. Built on ×marble.">
   <meta name="theme-color" content="#0a0a0a">
+
+  <!-- OG / Twitter -->
+  <meta property="og:title" content="×marble · vivo">
+  <meta property="og:description" content="A daily AI video briefing, personalized to you. Sixty seconds. Spoken. Yours.">
+  <meta property="og:url" content="https://vivo.timesmarble.com">
+  <meta property="og:type" content="website">
+  <meta name="twitter:card" content="summary_large_image">
+
+  <!-- Fonts: same family as timesmarble.com -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght,SOFT@0,9..144,400..600,0..100;1,9..144,400..600,0..100&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+
+  <!-- Vercel Web Analytics + Speed Insights (free; auto-on once deployed) -->
+  <script defer src="/_vercel/insights/script.js"></script>
+  <script defer src="/_vercel/speed-insights/script.js"></script>
+
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
 
     :root {
+      /* Mirror the ×marble token set so the family is visually one. */
       --bg: #0a0a0a;
-      --surface: #141414;
-      --border: #222;
-      --text: #fafafa;
-      --muted: #666;
-      --accent: #ff3366;
-      --accent-glow: rgba(255, 51, 102, 0.3);
-      --gradient-1: #ff3366;
-      --gradient-2: #ff6b35;
+      --bg-2: #111111;
+      --surface: #161616;
+      --border: #232323;
+      --border-2: #2e2e2e;
+      --border-hi: #3a3a3a;
+      --fg: #fafaf9;
+      --fg-2: #a3a39c;
+      --fg-muted: #5a5a55;
+      --fg-faint: #3a3a37;
+      --accent: #cfff39;
+      --accent-soft: #b8e632;
+      --accent-dim: rgba(207, 255, 57, 0.16);
     }
 
+    html, body { background: var(--bg); color: var(--fg); }
     body {
-      font-family: 'Inter', -apple-system, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      overflow-x: hidden;
+      font-family: 'Geist', system-ui, -apple-system, sans-serif;
+      font-feature-settings: "ss01", "cv11", "calt";
+      font-variant-numeric: tabular-nums;
       -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+      overflow-x: hidden;
+      min-height: 100vh;
+      display: flex; flex-direction: column;
     }
 
-    /* Video Hero */
-    .hero {
-      position: relative;
-      width: 100%;
-      height: 100vh;
-      min-height: 600px;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      overflow: hidden;
-    }
+    ::selection { background: var(--accent); color: var(--bg); }
 
-    .hero::before {
+    /* ── Subtle SVG noise grain (matches xmarble) ─────────────── */
+    body::before {
       content: '';
-      position: absolute;
-      inset: 0;
-      background: radial-gradient(ellipse at 50% 0%, var(--accent-glow) 0%, transparent 60%);
+      position: fixed; inset: 0;
       pointer-events: none;
-      z-index: 1;
+      z-index: 100;
+      opacity: 0.035;
+      mix-blend-mode: overlay;
+      background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.7 0'/></filter><rect width='200' height='200' filter='url(%23n)'/></svg>");
     }
 
-    .video-container {
-      position: relative;
-      width: 280px;
-      height: 498px;
-      border-radius: 24px;
-      overflow: hidden;
-      box-shadow: 0 0 80px var(--accent-glow), 0 20px 60px rgba(0,0,0,0.5);
-      z-index: 2;
-      cursor: pointer;
-      transition: transform 0.3s ease, box-shadow 0.3s ease;
+    /* ── Display + label typography ───────────────────────────── */
+    .h-display {
+      font-family: 'Fraunces', serif;
+      font-weight: 400;
+      font-variation-settings: "opsz" 144, "SOFT" 30, "WONK" 0;
+      letter-spacing: -0.025em;
+      line-height: 0.96;
+    }
+    .h-display-md {
+      font-family: 'Fraunces', serif;
+      font-weight: 400;
+      font-variation-settings: "opsz" 72, "SOFT" 25;
+      letter-spacing: -0.02em;
+      line-height: 1.02;
+    }
+    .h-display-sm {
+      font-family: 'Fraunces', serif;
+      font-weight: 400;
+      font-variation-settings: "opsz" 36, "SOFT" 20;
+      letter-spacing: -0.015em;
+      line-height: 1.1;
+    }
+    .h-italic {
+      font-style: italic;
+      font-variation-settings: "opsz" 144, "SOFT" 80, "WONK" 1;
+    }
+    .mono {
+      font-family: 'Geist Mono', ui-monospace, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+    .eyebrow {
+      font-family: 'Geist Mono', ui-monospace, monospace;
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: 0.06em;
+      color: var(--fg-2);
+    }
+    .label-mono {
+      font-family: 'Geist Mono', ui-monospace, monospace;
+      font-size: 10px;
+      font-weight: 500;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--fg-muted);
+    }
+    .deck {
+      font-family: 'Geist Mono', ui-monospace, monospace;
+      font-size: 13px;
+      letter-spacing: 0.01em;
+      color: var(--fg-2);
     }
 
-    .video-container:hover {
-      transform: scale(1.02);
-      box-shadow: 0 0 120px var(--accent-glow), 0 25px 70px rgba(0,0,0,0.6);
+    /* ── Wordmark (× pulse animates the brand mark) ───────────── */
+    @keyframes mark-pulse {
+      0%, 100% { color: var(--accent); text-shadow: 0 0 0 transparent; }
+      50% { color: var(--accent-soft); text-shadow: 0 0 18px rgba(207, 255, 57, 0.35); }
     }
-
-    .video-container video {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      border-radius: 24px;
+    .wordmark {
+      font-family: 'Geist Mono', ui-monospace, monospace;
+      font-weight: 500;
+      letter-spacing: -0.02em;
+      display: inline-flex; align-items: baseline;
     }
+    .wordmark .x { color: var(--accent); animation: mark-pulse 3.2s ease-in-out infinite; margin-right: 0.05em; }
+    .wordmark .marble { color: var(--fg); }
+    .wordmark .sep { color: var(--fg-muted); margin: 0 0.4em; }
+    .wordmark .product { color: var(--fg); }
 
-    .video-overlay {
-      position: absolute;
-      inset: 0;
-      background: linear-gradient(to bottom, transparent 40%, rgba(0,0,0,0.8) 100%);
-      display: flex;
-      flex-direction: column;
-      justify-content: flex-end;
-      padding: 24px;
-      z-index: 3;
-      pointer-events: none;
+    /* ── Layout ───────────────────────────────────────────────── */
+    .container { max-width: 1200px; margin: 0 auto; padding: 0 24px; }
+    @media (min-width: 768px) { .container { padding: 0 40px; } }
+
+    /* ── Sticky nav ───────────────────────────────────────────── */
+    .nav {
+      position: sticky; top: 0; z-index: 50;
+      backdrop-filter: blur(12px);
+      background: rgba(10, 10, 10, 0.75);
+      border-bottom: 1px solid var(--border);
     }
+    .nav-inner {
+      height: 56px;
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .nav a { color: inherit; text-decoration: none; }
+    .nav-back {
+      font-family: 'Geist Mono', ui-monospace, monospace;
+      font-size: 11px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--fg-2);
+      transition: color 200ms;
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    .nav-back:hover { color: var(--accent); }
+    .nav-back-arrow { transition: transform 300ms; }
+    .nav-back:hover .nav-back-arrow { transform: translateX(-3px); }
 
-    .unmute-hint {
-      position: absolute;
-      top: 16px;
-      right: 16px;
-      background: rgba(0,0,0,0.6);
-      backdrop-filter: blur(10px);
-      border: 1px solid rgba(255,255,255,0.1);
-      border-radius: 50%;
-      width: 40px;
-      height: 40px;
-      display: flex;
+    /* ── Hero ─────────────────────────────────────────────────── */
+    .hero { border-bottom: 1px solid var(--border); position: relative; }
+    .hero-inner { padding: 64px 0 80px; }
+    @media (min-width: 768px) { .hero-inner { padding: 96px 0 112px; } }
+
+    .deck-strip {
+      display: flex; align-items: center; gap: 12px;
+      color: var(--fg-muted);
+      margin-bottom: 32px;
+      flex-wrap: wrap;
+    }
+    .deck-strip .num { font-family: 'Geist Mono', ui-monospace, monospace; font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; }
+    .deck-strip .rule { width: 48px; height: 1px; background: var(--fg-faint); }
+
+    .hero-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 40px;
       align-items: center;
-      justify-content: center;
-      pointer-events: all;
-      cursor: pointer;
-      transition: all 0.2s;
-      z-index: 5;
+    }
+    @media (min-width: 1024px) {
+      .hero-grid { grid-template-columns: 1fr 1fr; gap: 64px; }
     }
 
-    .unmute-hint:hover {
-      background: rgba(255, 51, 102, 0.3);
+    .hero h1 {
+      font-size: clamp(48px, 9vw, 96px);
+      color: var(--fg);
+    }
+    .hero h1 .line2 { color: var(--fg-2); }
+    .hero h1 .seconds { color: var(--accent); }
+    .hero h1 .period-accent { color: var(--accent); }
+
+    .hero-body {
+      font-size: 18px;
+      line-height: 1.55;
+      color: var(--fg-2);
+      max-width: 520px;
+      margin-top: 32px;
+    }
+    .hero-body strong { color: var(--fg); font-weight: 500; }
+
+    .hero-ctas { margin-top: 36px; display: flex; flex-wrap: wrap; gap: 12px; }
+    .btn {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 14px 22px;
+      border-radius: 8px;
+      font-family: 'Geist Mono', ui-monospace, monospace;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: all 200ms;
+      text-decoration: none;
+    }
+    .btn-primary {
+      background: var(--accent);
+      color: var(--bg);
+    }
+    .btn-primary:hover {
+      background: var(--accent-soft);
+      box-shadow: 0 0 0 1px var(--accent), 0 0 28px rgba(207, 255, 57, 0.25);
+    }
+    .btn-ghost {
+      border-color: var(--border-2);
+      color: var(--fg-2);
+    }
+    .btn-ghost:hover {
+      border-color: var(--fg-2);
+      color: var(--fg);
+    }
+    .btn-ghost .arrow { color: var(--accent); }
+
+    /* ── Hero video frame (vertical, 9:16) ────────────────────── */
+    .video-frame {
+      position: relative;
+      max-width: 320px;
+      width: 100%;
+      aspect-ratio: 9 / 16;
+      border-radius: 14px;
+      border: 1px solid var(--border-2);
+      overflow: hidden;
+      background: var(--bg-2);
+      margin-left: auto;
+      margin-right: auto;
+      box-shadow: 0 30px 80px -20px rgba(0,0,0,0.7);
+    }
+    .video-frame video {
+      width: 100%; height: 100%; object-fit: cover;
+      display: block;
+    }
+    .video-frame::after {
+      content: '';
+      position: absolute; inset: 0;
+      pointer-events: none;
+      background: linear-gradient(to bottom, transparent 60%, rgba(0,0,0,0.65) 100%);
+    }
+    .video-corner {
+      position: absolute; pointer-events: none;
+      width: 14px; height: 14px;
+    }
+    .video-corner::before { content: ''; position: absolute; top: 0; left: 0; width: 100%; height: 1px; background: rgba(207, 255, 57, 0.6); }
+    .video-corner::after  { content: ''; position: absolute; top: 0; left: 0; height: 100%; width: 1px; background: rgba(207, 255, 57, 0.6); }
+    .video-corner.tl { top: 8px; left: 8px; }
+    .video-corner.tr { top: 8px; right: 8px; transform: rotate(90deg); }
+    .video-corner.br { bottom: 8px; right: 8px; transform: rotate(180deg); }
+    .video-corner.bl { bottom: 8px; left: 8px; transform: rotate(-90deg); }
+
+    .video-meta {
+      position: absolute;
+      bottom: 16px; left: 16px; right: 16px;
+      display: flex; justify-content: space-between;
+      font-family: 'Geist Mono', ui-monospace, monospace;
+      font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase;
+      color: rgba(250, 250, 249, 0.7);
+      pointer-events: none;
+      z-index: 2;
+    }
+    .video-live {
+      position: absolute;
+      top: 16px; right: 16px;
+      display: flex; align-items: center; gap: 6px;
+      font-family: 'Geist Mono', ui-monospace, monospace;
+      font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase;
+      color: var(--fg);
+      z-index: 2;
+    }
+    .video-live .pulse {
+      width: 6px; height: 6px; border-radius: 50%;
+      background: var(--accent);
+      animation: mark-pulse 2.4s ease-in-out infinite;
+    }
+
+    .unmute-btn {
+      position: absolute;
+      bottom: 14px; right: 14px;
+      width: 36px; height: 36px;
+      border-radius: 50%;
+      background: rgba(10, 10, 10, 0.7);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(250, 250, 249, 0.15);
+      display: flex; align-items: center; justify-content: center;
+      cursor: pointer;
+      transition: all 200ms;
+      z-index: 3;
+    }
+    .unmute-btn:hover {
+      background: rgba(207, 255, 57, 0.2);
       border-color: var(--accent);
     }
+    .unmute-btn svg { width: 16px; height: 16px; fill: var(--fg); }
 
-    .unmute-hint svg { width: 18px; height: 18px; fill: white; }
+    /* ── Section: how it works ────────────────────────────────── */
+    .section { border-bottom: 1px solid var(--border); }
+    .section.alt-bg { background: rgba(17, 17, 17, 0.4); }
+    .section-inner { padding: 80px 0; }
+    @media (min-width: 768px) { .section-inner { padding: 112px 0; } }
 
-    /* Content */
-    .brand {
-      text-align: center;
-      margin-top: 48px;
-      z-index: 2;
-      position: relative;
+    .section-header {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 24px;
     }
-
-    .brand h1 {
-      font-size: clamp(2.5rem, 8vw, 4.5rem);
-      font-weight: 900;
-      letter-spacing: -0.03em;
-      background: linear-gradient(135deg, var(--gradient-1), var(--gradient-2));
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-      background-clip: text;
-      line-height: 1;
+    @media (min-width: 768px) {
+      .section-header { grid-template-columns: 1fr 2fr; gap: 48px; align-items: end; }
     }
-
-    .brand .tagline {
-      font-size: clamp(0.9rem, 3vw, 1.2rem);
-      color: var(--muted);
+    .section-header h2 {
+      font-size: clamp(32px, 5vw, 56px);
+      color: var(--fg);
       margin-top: 12px;
-      font-weight: 300;
-      letter-spacing: 0.02em;
+    }
+    .section-header .lead {
+      font-size: 18px; line-height: 1.55;
+      color: var(--fg-2);
+      max-width: 520px;
     }
 
-    /* Signup Section */
-    .signup-section {
-      padding: 80px 20px 120px;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      position: relative;
+    .pillars {
+      margin-top: 64px;
+      display: grid;
+      grid-template-columns: 1fr;
+    }
+    @media (min-width: 768px) {
+      .pillars { grid-template-columns: 1fr 1fr 1fr; }
+    }
+    .pillar { padding: 40px 0; }
+    @media (min-width: 768px) {
+      .pillar { padding: 48px 40px; }
+      .pillar + .pillar { border-left: 1px solid var(--border); }
+    }
+    .pillar + .pillar { border-top: 1px solid var(--border); }
+    @media (min-width: 768px) { .pillar + .pillar { border-top: 0; } }
+    .pillar .small {
+      font-family: 'Geist Mono', ui-monospace, monospace;
+      font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase;
+      color: var(--accent);
+    }
+    .pillar h3 {
+      font-size: clamp(28px, 4vw, 44px);
+      margin-top: 24px;
+    }
+    .pillar p {
+      margin-top: 18px;
+      font-size: 14px;
+      line-height: 1.6;
+      color: var(--fg-2);
+      max-width: 320px;
     }
 
-    .signup-section::before {
-      content: '';
-      position: absolute;
-      top: 0;
-      left: 50%;
-      transform: translateX(-50%);
-      width: 1px;
-      height: 80px;
-      background: linear-gradient(to bottom, transparent, var(--border));
+    /* ── Signup ───────────────────────────────────────────────── */
+    .signup-section { border-bottom: 1px solid var(--border); }
+    .signup-inner {
+      padding: 96px 0 112px;
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 32px;
+    }
+    @media (min-width: 1024px) {
+      .signup-inner { grid-template-columns: 1.2fr 1fr; gap: 64px; align-items: end; }
+    }
+    .signup-headline {
+      font-size: clamp(40px, 7vw, 80px);
+      color: var(--fg);
+    }
+    .signup-headline .light { color: var(--fg-2); }
+    .signup-headline .accent {
+      color: var(--accent);
+      font-style: italic;
+      font-variation-settings: "opsz" 144, "SOFT" 80, "WONK" 1;
+    }
+    .signup-headline .period-accent { color: var(--accent); }
+    .signup-side {
+      max-width: 420px; width: 100%;
+      justify-self: stretch;
     }
 
     .signup-card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 20px;
-      padding: 40px 32px;
-      max-width: 420px;
-      width: 100%;
-      text-align: center;
+      background: var(--bg-2);
+      border: 1px solid var(--border-2);
+      border-radius: 12px;
+      padding: 28px;
     }
-
-    .signup-card h2 {
-      font-size: 1.5rem;
-      font-weight: 700;
-      margin-bottom: 8px;
+    .signup-card .row1 { font-family: 'Geist Mono', ui-monospace, monospace; font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--fg-muted); }
+    .signup-card h3 {
+      font-family: 'Fraunces', serif;
+      font-variation-settings: "opsz" 36, "SOFT" 20;
+      font-size: 28px;
+      letter-spacing: -0.015em;
+      color: var(--fg);
+      margin-top: 12px;
     }
-
-    .signup-card p {
-      color: var(--muted);
-      font-size: 0.9rem;
-      margin-bottom: 28px;
-      line-height: 1.5;
+    .signup-card .copy {
+      color: var(--fg-2);
+      font-size: 14px;
+      line-height: 1.55;
+      margin-top: 12px;
     }
-
-    .input-group {
-      display: flex;
-      gap: 8px;
-      margin-bottom: 12px;
-    }
-
-    .input-group input {
+    .signup-form { margin-top: 22px; display: flex; flex-direction: column; gap: 10px; }
+    .signup-form .input-row { display: flex; gap: 8px; }
+    .signup-form input {
       flex: 1;
       background: var(--bg);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 14px 16px;
-      color: var(--text);
-      font-size: 0.95rem;
+      border: 1px solid var(--border-2);
+      border-radius: 8px;
+      padding: 12px 14px;
+      color: var(--fg);
+      font-family: inherit;
+      font-size: 14px;
       outline: none;
-      transition: border-color 0.2s;
-      font-family: inherit;
+      transition: border-color 200ms;
     }
-
-    .input-group input:focus {
-      border-color: var(--accent);
-    }
-
-    .input-group input::placeholder {
-      color: #444;
-    }
-
-    .btn-primary {
-      background: linear-gradient(135deg, var(--gradient-1), var(--gradient-2));
-      color: white;
-      border: none;
-      border-radius: 12px;
-      padding: 14px 28px;
-      font-size: 0.95rem;
-      font-weight: 600;
-      cursor: pointer;
-      transition: all 0.2s;
-      font-family: inherit;
-      white-space: nowrap;
-    }
-
-    .btn-primary:hover {
-      opacity: 0.9;
-      transform: translateY(-1px);
-      box-shadow: 0 4px 20px var(--accent-glow);
-    }
-
-    .btn-primary:active {
-      transform: translateY(0);
-    }
-
-    .signup-note {
-      font-size: 0.75rem;
-      color: #444;
-      margin-top: 4px;
-    }
-
-    .success-msg {
+    .signup-form input:focus { border-color: var(--accent); }
+    .signup-form input::placeholder { color: var(--fg-muted); }
+    .signup-note { font-family: 'Geist Mono', ui-monospace, monospace; font-size: 11px; color: var(--fg-muted); }
+    .signup-error { font-size: 13px; color: #ff7a8a; display: none; }
+    .signup-success {
       display: none;
+      padding: 18px 0;
+      text-align: center;
       color: var(--accent);
-      font-weight: 600;
-      font-size: 1.1rem;
-      padding: 20px 0;
+      font-family: 'Fraunces', serif;
+      font-size: 22px;
+      font-variation-settings: "opsz" 36, "SOFT" 20;
     }
 
-    .error-msg {
-      display: none;
-      color: #ff6b6b;
-      font-weight: 600;
-      font-size: 0.9rem;
-      padding: 12px 0;
+    /* ── Footer ───────────────────────────────────────────────── */
+    footer { padding: 48px 0; }
+    .footer-inner {
+      display: flex; flex-direction: column; gap: 16px;
+      font-family: 'Geist Mono', ui-monospace, monospace;
+      font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase;
+      color: var(--fg-muted);
     }
-
-    .btn-primary:disabled {
-      opacity: 0.6;
-      cursor: not-allowed;
-    }
-
-    .btn-primary.loading {
-      opacity: 0.8;
-    }
-
-    /* Features hint */
-    .features {
-      display: flex;
-      gap: 32px;
-      justify-content: center;
-      flex-wrap: wrap;
-      margin-top: 48px;
-      padding: 0 20px;
-    }
-
-    .feature {
-      text-align: center;
-      max-width: 140px;
-    }
-
-    .feature-icon {
-      font-size: 1.5rem;
-      margin-bottom: 8px;
-    }
-
-    .feature-label {
-      font-size: 0.8rem;
-      color: var(--muted);
-      font-weight: 500;
-      letter-spacing: 0.03em;
-      text-transform: uppercase;
-    }
-
-    /* Footer */
-    footer {
-      text-align: center;
-      padding: 40px 20px;
-      font-size: 0.75rem;
-      color: #333;
-      border-top: 1px solid var(--border);
-    }
-
-    /* Ambient particles */
-    .particles {
-      position: fixed;
-      inset: 0;
-      pointer-events: none;
-      z-index: 0;
-      overflow: hidden;
-    }
-
-    .particle {
-      position: absolute;
-      width: 2px;
-      height: 2px;
-      background: var(--accent);
-      border-radius: 50%;
-      opacity: 0;
-      animation: float 8s infinite ease-in-out;
-    }
-
-    @keyframes float {
-      0%, 100% { opacity: 0; transform: translateY(0) scale(0); }
-      50% { opacity: 0.4; transform: translateY(-100px) scale(1); }
-    }
-
-    /* Responsive */
-    @media (max-width: 480px) {
-      .video-container {
-        width: 240px;
-        height: 426px;
-      }
-
-      .input-group {
-        flex-direction: column;
-      }
-
-      .btn-primary {
-        width: 100%;
-      }
-
-      .signup-card {
-        padding: 32px 24px;
-      }
-
-      .features {
-        gap: 24px;
-      }
-    }
-
     @media (min-width: 768px) {
-      .video-container {
-        width: 320px;
-        height: 568px;
-      }
+      .footer-inner { flex-direction: row; justify-content: space-between; align-items: center; }
     }
+    .footer-inner a { color: var(--fg-2); text-decoration: none; transition: color 200ms; }
+    .footer-inner a:hover { color: var(--accent); }
   </style>
 </head>
 <body>
-  <!-- Ambient particles -->
-  <div class="particles" id="particles"></div>
 
-  <!-- Hero: Video + Brand -->
-  <section class="hero">
-    <div class="video-container" id="videoWrap">
-      <video id="heroVideo" autoplay muted loop playsinline>
-        <source src="demo.mp4" type="video/mp4">
-      </video>
-      <div class="video-overlay">
-        <div class="unmute-hint" id="unmuteBtn" title="Tap to unmute">
-          <svg id="muteIcon" viewBox="0 0 24 24"><path d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z"/></svg>
-          <svg id="soundIcon" style="display:none" viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg>
+<!-- ───── NAV ──────────────────────────────────────────────────────── -->
+<header class="nav">
+  <div class="container nav-inner">
+    <a href="/" aria-label="vivo home" class="wordmark" style="font-size:15px;">
+      <span class="x">×</span><span class="marble">marble</span><span class="sep">·</span><span class="product">vivo</span>
+    </a>
+    <a href="https://timesmarble.com" class="nav-back">
+      <span class="nav-back-arrow">←</span> timesmarble
+    </a>
+  </div>
+</header>
+
+<!-- ───── HERO ─────────────────────────────────────────────────────── -->
+<section class="hero">
+  <div class="container hero-inner">
+    <div class="deck-strip">
+      <span class="num">001 — daily briefing</span>
+      <span class="rule"></span>
+      <span class="deck">personalized · spoken · 60 seconds</span>
+    </div>
+
+    <div class="hero-grid">
+      <div>
+        <h1 class="h-display">
+          Your day,<br>
+          <span class="line2">in sixty</span> <span class="seconds h-italic">seconds</span><span class="period-accent">.</span>
+        </h1>
+
+        <p class="hero-body">
+          <strong>Vivo</strong> is a daily AI video briefing built on the
+          ×marble personalization graph. Wake up to a 60-second video on
+          exactly the things you care about — read in a voice you choose,
+          delivered to your inbox.
+        </p>
+
+        <div class="hero-ctas">
+          <a href="#join" class="btn btn-primary">
+            Get early access
+            <span aria-hidden>→</span>
+          </a>
+          <a href="https://timesmarble.com" class="btn btn-ghost">
+            See ×marble
+            <span aria-hidden class="arrow">↗</span>
+          </a>
+        </div>
+      </div>
+
+      <div>
+        <div class="video-frame" id="videoFrame">
+          <span class="video-corner tl"></span>
+          <span class="video-corner tr"></span>
+          <span class="video-corner br"></span>
+          <span class="video-corner bl"></span>
+
+          <span class="video-live">
+            <span class="pulse"></span> demo
+          </span>
+
+          <video id="heroVideo" autoplay muted loop playsinline>
+            <source src="demo.mp4" type="video/mp4">
+          </video>
+
+          <div class="video-meta">
+            <span>fig. 01 · today's briefing</span>
+            <span>00:60</span>
+          </div>
+
+          <button class="unmute-btn" id="unmuteBtn" aria-label="Toggle sound">
+            <svg id="muteIcon" viewBox="0 0 24 24"><path d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z"/></svg>
+            <svg id="soundIcon" style="display:none" viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg>
+          </button>
         </div>
       </div>
     </div>
+  </div>
+</section>
 
-    <div class="brand">
-      <h1>VIVO</h1>
-      <p class="tagline">The briefing that gets you.</p>
+<!-- ───── HOW IT WORKS ─────────────────────────────────────────────── -->
+<section class="section alt-bg">
+  <div class="container section-inner">
+    <div class="section-header">
+      <div>
+        <span class="label-mono">02 / how it works</span>
+        <h2 class="h-display-md">From signal to story.</h2>
+      </div>
+      <p class="lead">
+        Vivo runs on the same ×marble personalization graph that powers
+        the rest of the family — relationships, inferences, predictions —
+        compressed into a sixty-second briefing every morning.
+      </p>
     </div>
-  </section>
 
-  <!-- Signup -->
-  <section class="signup-section">
-    <div class="signup-card">
-      <h2>Get early access</h2>
-      <p>Every morning. 60 seconds. Everything you need to know. Personalized. Spoken. Only for you.</p>
-      <form id="signupForm">
-        <div class="input-group">
-          <input type="email" id="emailInput" placeholder="your@email.com" required autocomplete="email">
-          <button type="submit" class="btn-primary" id="submitBtn">Join</button>
-        </div>
-        <div class="signup-note">No spam. Just early access.</div>
-        <div class="error-msg" id="errorMsg"></div>
-      </form>
-      <div class="success-msg" id="successMsg">You're in. We'll be in touch.</div>
-
-      <div class="features">
-        <div class="feature">
-          <div class="feature-icon">60s</div>
-          <div class="feature-label">Daily briefing</div>
-        </div>
-        <div class="feature">
-          <div class="feature-icon">AI</div>
-          <div class="feature-label">Personalized</div>
-        </div>
-        <div class="feature">
-          <div class="feature-icon">You</div>
-          <div class="feature-label">Your voice</div>
-        </div>
+    <div class="pillars">
+      <div class="pillar">
+        <div class="small">— i</div>
+        <h3 class="h-display-sm">Signal</h3>
+        <p>The things you read, watch, save, and skip become the inputs. Marble normalizes them across every source you connect.</p>
+      </div>
+      <div class="pillar">
+        <div class="small">— ii</div>
+        <h3 class="h-display-sm">Graph</h3>
+        <p>Marble builds a living graph of what you care about — surfacing the connections you haven't told it yet.</p>
+      </div>
+      <div class="pillar">
+        <div class="small">— iii</div>
+        <h3 class="h-display-sm">Brief</h3>
+        <p>Sixty seconds of video, delivered every morning. Your stories, in a voice you choose, on the platforms you use.</p>
       </div>
     </div>
-  </section>
+  </div>
+</section>
 
-  <footer>VIVO &copy; 2026</footer>
+<!-- ───── SIGNUP ───────────────────────────────────────────────────── -->
+<section class="signup-section" id="join">
+  <div class="container signup-inner">
+    <div>
+      <span class="label-mono">03 / early access</span>
+      <h2 class="signup-headline h-display" style="margin-top:16px;">
+        Sixty seconds<br>
+        <span class="light">that actually</span>
+        <span class="accent">know</span>
+        <span>you</span><span class="period-accent">.</span>
+      </h2>
+    </div>
 
-  <script>
-    // Unmute toggle
+    <div class="signup-side">
+      <div class="signup-card">
+        <div class="row1">join the waitlist</div>
+        <h3>Get a Vivo on day one.</h3>
+        <p class="copy">No spam. No marketing list. Just a single email when your slot opens — usually within a week.</p>
+
+        <form id="signupForm" class="signup-form">
+          <div class="input-row">
+            <input type="email" id="emailInput" placeholder="your@email.com" required autocomplete="email">
+            <button type="submit" class="btn btn-primary" id="submitBtn">
+              Join <span aria-hidden>→</span>
+            </button>
+          </div>
+          <span class="signup-note">unsub anytime · we'll never share your email</span>
+          <span class="signup-error" id="errorMsg"></span>
+        </form>
+        <div class="signup-success" id="successMsg">You're in. We'll be in touch.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ───── FOOTER ───────────────────────────────────────────────────── -->
+<footer>
+  <div class="container footer-inner">
+    <div class="wordmark" style="font-size:13px; text-transform:none; letter-spacing:-0.02em;">
+      <span class="x">×</span><span class="marble">marble</span><span class="sep">·</span><span class="product">vivo</span>
+    </div>
+    <div>vivo.timesmarble.com</div>
+    <div>© <span id="yr"></span> &nbsp;·&nbsp; engineered carefully</div>
+  </div>
+</footer>
+
+<script>
+  // ── Year ────────────────────────────────────────────────────────
+  document.getElementById('yr').textContent = new Date().getFullYear();
+
+  // ── Video unmute toggle ─────────────────────────────────────────
+  (function () {
     const video = document.getElementById('heroVideo');
     const unmuteBtn = document.getElementById('unmuteBtn');
     const muteIcon = document.getElementById('muteIcon');
     const soundIcon = document.getElementById('soundIcon');
-
-    unmuteBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
+    function toggleMute(e) {
+      if (e) e.stopPropagation();
       video.muted = !video.muted;
       muteIcon.style.display = video.muted ? 'block' : 'none';
       soundIcon.style.display = video.muted ? 'none' : 'block';
-    });
-
-    // Tap video to unmute on mobile
-    document.getElementById('videoWrap').addEventListener('click', () => {
-      video.muted = !video.muted;
-      muteIcon.style.display = video.muted ? 'block' : 'none';
-      soundIcon.style.display = video.muted ? 'none' : 'block';
-    });
-
-    // Signup form
-    document.getElementById('signupForm').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const email = document.getElementById('emailInput').value;
-      const submitBtn = document.getElementById('submitBtn');
-      const errorMsg = document.getElementById('errorMsg');
-
-      errorMsg.style.display = 'none';
-      submitBtn.disabled = true;
-      submitBtn.classList.add('loading');
-      submitBtn.textContent = 'Joining...';
-
-      try {
-        const response = await fetch('/api/signup', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email })
-        });
-
-        const data = await response.json();
-
-        if (!response.ok) {
-          throw new Error(data.error || 'Signup failed');
-        }
-
-        document.getElementById('signupForm').style.display = 'none';
-        document.getElementById('successMsg').style.display = 'block';
-      } catch (err) {
-        console.error('Signup error:', err);
-        errorMsg.textContent = err.message || 'Something went wrong. Try again.';
-        errorMsg.style.display = 'block';
-        submitBtn.disabled = false;
-        submitBtn.classList.remove('loading');
-        submitBtn.textContent = 'Join';
-      }
-    });
-
-    // Ambient particles
-    const particlesEl = document.getElementById('particles');
-    for (let i = 0; i < 20; i++) {
-      const p = document.createElement('div');
-      p.className = 'particle';
-      p.style.left = Math.random() * 100 + '%';
-      p.style.top = Math.random() * 100 + '%';
-      p.style.animationDelay = Math.random() * 8 + 's';
-      p.style.animationDuration = (6 + Math.random() * 6) + 's';
-      particlesEl.appendChild(p);
     }
-  </script>
+    unmuteBtn.addEventListener('click', toggleMute);
+    document.getElementById('videoFrame').addEventListener('click', toggleMute);
+  })();
+
+  // ── Signup form ─────────────────────────────────────────────────
+  document.getElementById('signupForm').addEventListener('submit', async function (e) {
+    e.preventDefault();
+    const email = document.getElementById('emailInput').value;
+    const submitBtn = document.getElementById('submitBtn');
+    const errorMsg = document.getElementById('errorMsg');
+
+    errorMsg.style.display = 'none';
+    submitBtn.disabled = true;
+    submitBtn.textContent = 'Joining…';
+
+    try {
+      const response = await fetch('/api/signup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email })
+      });
+
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Signup failed');
+
+      // Fire a Vercel Analytics custom event so we can track waitlist conversions.
+      if (window.va) window.va('event', { name: 'vivo_waitlist_signup' });
+
+      document.getElementById('signupForm').style.display = 'none';
+      document.getElementById('successMsg').style.display = 'block';
+    } catch (err) {
+      console.error('Signup error:', err);
+      errorMsg.textContent = err.message || 'Something went wrong. Try again.';
+      errorMsg.style.display = 'block';
+      submitBtn.disabled = false;
+      submitBtn.innerHTML = 'Join <span aria-hidden="true">→</span>';
+    }
+  });
+</script>
+
 </body>
 </html>
